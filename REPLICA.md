@@ -16,3 +16,20 @@
 阅读候选词跨词书读取，按到期时间、当日学习和最近复习排序；初选至少 6 个、最多 10 个（总候选不足时取全部），换批保留到期词。旧 wordId 的词书归属和找不到原词书时跳过的行为仍遵循 Flutter，不改写既有 ID。AI 验证使用所选模型发送 `Reply OK`、最多 4 token 的请求；测试全部通过假响应执行。
 
 对照附件为同一台 iPhone 18 Pro 上运行两套 App 的实际截图，五页均使用空学习进度、默认编程词汇和未配置 AI。截图的时钟、选项随机顺序和系统返回提示不属于页面设计差异。SwiftUI 与 Flutter 各自的文字栅格化、阴影、系统弹层及转场插值仍由各自渲染器生成，不将其宣称为逐像素相同。
+
+## 玻璃材质
+
+按 Build iOS Apps 的 `swiftui-liquid-glass` 技能审查后，仅替换原版玻璃所在的 chrome 材质：
+
+| Flutter | SwiftUI | 材质与边界 |
+| --- | --- | --- |
+| `GlassAppBar` | `PageHeader` | 原 52 点标题行及顶部安全区，系统 `glassEffect`，不添加交互效果。 |
+| `GlassBottomBar` | `FloatingBar` | 原 24 点圆角、8 点内边距及外边距，系统 `glassEffect`，不添加交互效果。 |
+| `AppGlassIconButton` | `GlassIconButton` | 原 44 点圆形模式/发音按钮，系统 `.glass` 按钮样式。 |
+| 大发音按钮的 `AppGlassSurface` | `largePlay` | 原 120 点圆形，系统 `glassEffect`，仅这个可点击的表面启用 `interactive()`。 |
+
+每个主页面和导航目标各自使用一个 `GlassEffectContainer`，同页共存的玻璃共享容器；保留已挂载但隐藏的其他主页面，避免将它们的材质叠到当前标题上。没有新增玻璃内容卡片，五个底栏依旧是原版的全宽导航条；青铜主按钮、纸张卡片、卡片学习中的普通发音按钮维持原样。没有使用形态变换或添加导航动画。
+
+iOS 26 起使用系统玻璃。iOS 17–25、降低透明度或增强对比度时，使用实色 `Theme.surface` 与描边回退；增强对比度时提高描边对比。删除旧的系统设计兼容模式声明，让系统玻璃正常工作。布局数值、文案、图标、路由和业务逻辑没有修改。材质更新的前后五页截图使用同机、同一份本地进度；系统时钟和随机选项顺序可能不同。
+
+回归中还补全了词书列表原有整行按钮的点击区域：空白部分现在与文字、图标一样响应选择，不改变页面或切书流程。实现参考 Apple 的 [自定义视图玻璃材质指南](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)。

@@ -68,7 +68,7 @@ struct RootView: View {
                     case .composer: ReadingComposerView()
                     case .article: if let article = navigation.article { ArticleReader(article: article) }
                     }
-                }.background(Theme.canvas.ignoresSafeArea()).toolbar(.hidden, for: .navigationBar)
+                }.glassChromeGroup().background(Theme.canvas.ignoresSafeArea()).toolbar(.hidden, for: .navigationBar)
             }
         }.tint(Theme.primary).foregroundStyle(Theme.ink)
         .overlay(alignment: .bottom) {
@@ -80,6 +80,6 @@ struct RootView: View {
         } message: { Text(verbatim: model.error ?? "") }
     }
     private func tab<Content: View>(_ destination: Destination, @ViewBuilder content: () -> Content) -> some View {
-        content().offset(x: model.destination == destination ? 0 : UIScreen.main.bounds.width * 2).opacity(model.destination == destination ? 1 : 0).allowsHitTesting(model.destination == destination).accessibilityHidden(model.destination != destination)
+        content().glassChromeGroup().offset(x: model.destination == destination ? 0 : UIScreen.main.bounds.width * 2).opacity(model.destination == destination ? 1 : 0).allowsHitTesting(model.destination == destination).accessibilityHidden(model.destination != destination)
     }
 }

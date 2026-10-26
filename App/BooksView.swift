@@ -74,7 +74,7 @@ struct BooksView: View {
                     Text(verbatim: p.due > 0 ? "待复习 \(p.due) · 已学 \(p.learned) / \(p.total)" : "已学 \(p.learned) / \(p.total)").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 16, alignment: .leading)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 MIcon(name: "chevron_right_rounded").foregroundStyle(Theme.subtle)
-            }.padding(.horizontal, 16).padding(.vertical, 12)
+            }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(book.name).accessibilityIdentifier("book-" + book.id)
     }
 }

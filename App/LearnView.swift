@@ -134,7 +134,7 @@ struct SessionView: View {
     private func largePlay(_ word: Word) -> some View {
         Button { model.speak(word) } label: {
             MIcon(name: "volume_up_rounded", size: 48).foregroundStyle(Theme.primary).frame(width: 120, height: 120)
-                .background(Theme.surface.opacity(0.7), in: Circle()).overlay(Circle().stroke(Theme.divider.opacity(0.5), lineWidth: 0.8))
+                .chromeSurface(in: Circle(), interactive: true)
         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音")
     }
     private func wrongDetail(_ q: Question) -> some View {

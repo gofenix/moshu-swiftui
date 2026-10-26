@@ -28,6 +28,16 @@ MOSHU_SIMULATOR_UDID=<iPhone simulator UDID> ./scripts/build.sh
 
 实际执行的插件 JSON 结果、xcresult 测试摘要、交互截图与运行时兼容记录随 issue 的验证附件提供。Flutter 基准为原仓库 `03ec93a6`；原 Android、Web、Flutter 工程保持干净。
 
+## 系统玻璃材质更新
+
+使用 Build iOS Apps 的 `swiftui-liquid-glass` 技能与 Apple 文档审查共享 chrome。顶栏和悬浮条使用非交互 `glassEffect`；44 点圆形按钮使用系统 `.glass` 样式，120 点发音按钮使用交互玻璃；同页共存材质置于同一 `GlassEffectContainer`。五底栏和内容卡片布局保持原样。
+
+在同一台 Moshu iPhone 18 Pro／iOS 27.0 完成插件 Release 构建、安装、五页语义观察、触控与截图，无编译警告或错误。材质前后对照来自旧 Release `e590eab` 和新版 Release，保留同一份本地进度。
+
+另外实测深色外观，以及系统“增强对比度”触发的实色回退：设置顶栏和单词圆形按钮均保持可读与原布局。结束时恢复浅色和默认对比度，清理本任务的日志捕获进程，再以普通模式启动新版 App。前后图中的当前词书、已学、待复习和今日答题计数一致；启动次数会按原有逻辑随 App 重启增加。未在 iOS 17 runtime 实际运行。
+
+本次 App + UI 回归覆盖 13 个场景：完整运行中其余 12 项通过；词书场景暴露整行空白区域漏点及旧测试用屏幕中央点击代替键盘提交的问题。补全原按钮点击区域，并改用键盘提交、词书标识符和可点击状态断言后，词书场景定向复测 1 通过、0 失败。没有修改业务代码或调用真实 AI。
+
 ## 验证边界
 
 iPhone 18 Pro 搭配 iOS 26.5 在本机设备类型定义中不成立，不能声称在该组合验收。本机未安装 iOS 17 runtime，因此最低版本的实际运行尚未验证；Release 二进制最低部署版本为 17.0。

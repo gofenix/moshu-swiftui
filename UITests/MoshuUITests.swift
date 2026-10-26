@@ -62,8 +62,10 @@ import XCTest
         tab("设置"); app.switches["spelling-toggle"].tap(); app.switches["listening-toggle"].tap()
         XCTAssertEqual(app.switches["spelling-toggle"].value as? String, "1"); XCTAssertEqual(app.switches["listening-toggle"].value as? String, "1")
         tab("词书")
-        let search = app.textFields["book-search"]; search.tap(); search.typeText("AI词汇"); app.keyboards.buttons["搜索"].firstMatch.exists ? app.keyboards.buttons["搜索"].tap() : app.tap()
-        tap("AI词汇"); XCTAssertTrue(app.buttons["切换到选择题"].waitForExistence(timeout: 5)); shot("07-切换词书")
+        let search = app.textFields["book-search"]; search.tap(); search.typeText("AI词汇\n")
+        tap("book-qwerty_ai")
+        let selectedBook = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: app.buttons["切换到选择题"])
+        XCTAssertEqual(XCTWaiter.wait(for: [selectedBook], timeout: 5), .completed); shot("07-切换词书")
         tab("词书"); XCTAssertTrue(app.buttons["当前词书：AI词汇"].waitForExistence(timeout: 5))
     }
     func testListeningAndSpellingRecall() {

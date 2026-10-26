@@ -31,11 +31,42 @@ enum Theme {
     static let vague = color(0xD97706)
     static let canvas = LinearGradient(colors: [color(0xF9F6EF, 0x181714), color(0xF1EBDD, 0x181714)], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let card = LinearGradient(colors: [color(0xFFFDF8, 0x26231E), color(0xF8F3E9, 0x1F1D19)], startPoint: .topLeading, endPoint: .bottomTrailing)
-    static let glass = LinearGradient(stops: [.init(color: color(0xFFFFFF, alpha: 0.7, darkAlpha: 0.16), location: 0), .init(color: color(0xFBF9F3, 0x22201C, alpha: 0.48, darkAlpha: 0.66), location: 0.55), .init(color: color(0x806A46, alpha: 0.15, darkAlpha: 0.18), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let bronze = LinearGradient(colors: [color(0x967E55), color(0x735E3D)], startPoint: .top, endPoint: .bottom)
     static func serif(_ size: CGFloat, bold: Bool = true) -> Font { .custom(bold ? "LibreBaskerville-Bold" : "LibreBaskerville-Regular", size: size) }
     static func fittedSize(_ text: String, base: CGFloat = 56, reference: Int = 10) -> CGFloat {
         text.count <= reference ? base : max(18, base * CGFloat(reference) / CGFloat(text.count))
+    }
+}
+
+// Chrome alone uses glass; the original paper content and five-tab layout stay intact.
+// One container at each navigation level batches its coexisting glass surfaces.
+private struct GlassChromeGroup: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) {
+            GlassEffectContainer(spacing: 0) { content }
+        } else { content }
+    }
+}
+
+private struct ChromeSurface<S: Shape>: ViewModifier {
+    let shape: S
+    var interactive = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *), !reduceTransparency, contrast != .increased {
+            content.glassEffect(.regular.tint(Theme.primary.opacity(0.08)).interactive(interactive), in: shape)
+        } else {
+            content.background(Theme.surface, in: shape)
+                .overlay(shape.stroke(contrast == .increased ? Theme.ink.opacity(0.55) : Theme.divider, lineWidth: 0.8))
+        }
+    }
+}
+
+extension View {
+    func glassChromeGroup() -> some View { modifier(GlassChromeGroup()) }
+    func chromeSurface<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        modifier(ChromeSurface(shape: shape, interactive: interactive))
     }
 }
 
@@ -90,13 +121,21 @@ struct GlassIconButton: View {
     var size: CGFloat = 20
     var color: Color = Theme.primary
     var action: () -> Void
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        Button(action: action) {
-            MIcon(name: icon, size: size).foregroundStyle(color).frame(width: 44, height: 44)
-                .background(Theme.glass, in: Circle())
-                .overlay(Circle().stroke(Theme.color(0xFFFFFF, alpha: 0.72, darkAlpha: 0.22), lineWidth: 0.8))
-                .shadow(color: Theme.color(0x362D20, 0x3A2E1E, alpha: 0.15, darkAlpha: 0.4), radius: 11, x: 0, y: 8)
-        }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(label)
+        Group {
+            if #available(iOS 26, *), !reduceTransparency, contrast != .increased {
+                Button(action: action) { MIcon(name: icon, size: size).foregroundStyle(color).frame(width: 30, height: 30) }
+                    .buttonStyle(.glass).buttonBorderShape(.circle).buttonSizing(.flexible).controlSize(.regular)
+                    .frame(width: 44, height: 44)
+            } else {
+                Button(action: action) {
+                    MIcon(name: icon, size: size).foregroundStyle(color).frame(width: 44, height: 44)
+                        .chromeSurface(in: Circle())
+                }.buttonStyle(ReplicaPressStyle())
+            }
+        }.accessibilityLabel(label)
     }
 }
 
@@ -106,13 +145,20 @@ struct PageHeader: View {
     var leadingLabel = "返回"
     var action: (() -> Void)? = nil
     var body: some View {
+        GeometryReader { geometry in
+            header.padding(.top, geometry.safeAreaInsets.top)
+                .chromeSurface(in: Rectangle())
+                .offset(y: -geometry.safeAreaInsets.top)
+        }.frame(height: 52)
+    }
+    private var header: some View {
         ZStack {
             Text(verbatim: title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityIdentifier("page-title").accessibilityAddTraits(.isHeader)
             HStack {
                 if let leading { Button { action?() } label: { MIcon(name: leading, size: 23).foregroundStyle(Theme.primary).frame(width: 48, height: 48) }.accessibilityLabel(leadingLabel) }
                 Spacer()
             }.padding(.horizontal, 4)
-        }.frame(height: 52).background(Theme.glass.ignoresSafeArea(edges: .top)).overlay(alignment: .bottom) { Rectangle().fill(Theme.color(0x000000, 0xFFFFFF, alpha: 0.06, darkAlpha: 0.1)).frame(height: 0.8) }
+        }.frame(height: 52).overlay(alignment: .bottom) { Rectangle().fill(Theme.color(0x000000, 0xFFFFFF, alpha: 0.06, darkAlpha: 0.1)).frame(height: 0.8) }
     }
 }
 
@@ -203,5 +249,5 @@ struct WordWrap: Layout {
 }
 struct FloatingBar<Content: View>: View {
     @ViewBuilder var content: Content
-    var body: some View { content.padding(8).background(Theme.surface.opacity(0.88), in: RoundedRectangle(cornerRadius: 24)).overlay(RoundedRectangle(cornerRadius: 24).stroke(Theme.divider.opacity(0.6), lineWidth: 0.8)).padding(.horizontal, 24).padding(.vertical, 8) }
+    var body: some View { content.padding(8).chromeSurface(in: RoundedRectangle(cornerRadius: 24)).padding(.horizontal, 24).padding(.vertical, 8) }
 }
