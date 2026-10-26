@@ -34,6 +34,8 @@ for folder, name, kind in [('App','Moshu','application'), ('Tests','MoshuTests',
     if folder == 'App':
         ref = obj('PBXFileReference', lastKnownFileType='folder.assetcatalog', path='Assets.xcassets', sourceTree='<group>')
         files.append(ref); resources.append(obj('PBXBuildFile', fileRef=ref))
+        ref = obj('PBXFileReference', lastKnownFileType='folder', path='Fonts', sourceTree='<group>')
+        files.append(ref); resources.append(obj('PBXBuildFile', fileRef=ref))
     groups.append(obj('PBXGroup', children=files, path=folder, sourceTree='<group>'))
     ext = 'app' if folder == 'App' else 'xctest'
     file_type = 'wrapper.application' if folder == 'App' else 'wrapper.cfbundle'

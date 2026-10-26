@@ -1,0 +1,207 @@
+import SwiftUI
+
+// Values copied from packages/lib_ui/lib/src/{tokens,theme}.dart.
+enum Theme {
+    static func color(_ light: UInt32, _ dark: UInt32? = nil, alpha: Double = 1, darkAlpha: Double? = nil) -> Color {
+        Color(uiColor: UIColor { traits in
+            let value = traits.userInterfaceStyle == .dark ? dark ?? light : light
+            return UIColor(red: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: traits.userInterfaceStyle == .dark ? darkAlpha ?? alpha : alpha)
+        })
+    }
+    static let paper = color(0xF4F0E7, 0x181714)
+    static let surface = color(0xFBF9F3, 0x22201C)
+    static let mutedSurface = color(0xEEE8DC, 0x2D2A25)
+    static let ink = color(0x20211E, 0xF2EDE3)
+    static let muted = color(0x77746C, 0xB8B0A2)
+    static let subtle = color(0xA39D91, 0x857E72)
+    static let divider = color(0xD8D0C2, 0x484238)
+    static let primary = color(0x806A46)
+    static let accent = primary
+    static let section = color(0x806A46, 0xD8C39E)
+    static let onPrimaryContainer = color(0x604D31, 0xF2E4CB)
+    static let primarySoft = color(0xEEE6D8, 0x59492F)
+    static let sage = color(0x65775F)
+    static let success = color(0x16A34A)
+    static let danger = color(0xB95745)
+    static let warning = color(0xC28A2C)
+    static let target = color(0xF2D96B)
+    static let sageSoft = color(0xE5ECE1, 0x3A4636)
+    static let familiar = color(0x059669)
+    static let recognized = color(0x10B981)
+    static let vague = color(0xD97706)
+    static let canvas = LinearGradient(colors: [color(0xF9F6EF, 0x181714), color(0xF1EBDD, 0x181714)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let card = LinearGradient(colors: [color(0xFFFDF8, 0x26231E), color(0xF8F3E9, 0x1F1D19)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let glass = LinearGradient(stops: [.init(color: color(0xFFFFFF, alpha: 0.7, darkAlpha: 0.16), location: 0), .init(color: color(0xFBF9F3, 0x22201C, alpha: 0.48, darkAlpha: 0.66), location: 0.55), .init(color: color(0x806A46, alpha: 0.15, darkAlpha: 0.18), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    static let bronze = LinearGradient(colors: [color(0x967E55), color(0x735E3D)], startPoint: .top, endPoint: .bottom)
+    static func serif(_ size: CGFloat, bold: Bool = true) -> Font { .custom(bold ? "LibreBaskerville-Bold" : "LibreBaskerville-Regular", size: size) }
+    static func fittedSize(_ text: String, base: CGFloat = 56, reference: Int = 10) -> CGFloat {
+        text.count <= reference ? base : max(18, base * CGFloat(reference) / CGFloat(text.count))
+    }
+}
+
+struct ReplicaPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 0.98 : 1).opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.easeOut(duration: 0.16), value: configuration.isPressed)
+    }
+}
+
+struct PaperCard<Content: View>: View {
+    var padding: CGFloat = 20
+    @ViewBuilder var content: Content
+    var body: some View {
+        // Flutter Container includes its border dimensions in the child inset.
+        content.padding(padding + 0.8).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.divider.opacity(0.82), lineWidth: 0.8))
+            .shadow(color: Color(red: 15/255, green: 13/255, blue: 9/255).opacity(0.07), radius: 10, x: 0, y: 8)
+    }
+}
+
+struct SectionLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(verbatim: text).font(.system(size: 12, weight: .semibold)).tracking(2.4).foregroundStyle(Theme.section).frame(minHeight: 17, alignment: .leading) }
+}
+
+struct PrimaryButton: View {
+    let title: String
+    var icon: String? = nil
+    var height: CGFloat = 50
+    var enabled = true
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let icon { MIcon(name: icon, size: 19) }
+                Text(verbatim: title).font(.system(size: 16, weight: .semibold)).tracking(-0.16)
+            }.foregroundStyle(enabled ? Color.white : Theme.subtle).frame(maxWidth: .infinity).frame(minHeight: height)
+                .background { if enabled { Theme.bronze } else { Theme.mutedSurface } }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(enabled ? Theme.color(0xE8DBC4).opacity(0.44) : Theme.divider, lineWidth: 0.8))
+                .shadow(color: enabled ? Theme.color(0x3A2E1E).opacity(0.24) : .clear, radius: 6, x: 0, y: 5)
+        }.buttonStyle(ReplicaPressStyle()).disabled(!enabled)
+    }
+}
+
+struct GlassIconButton: View {
+    let icon: String
+    let label: String
+    var size: CGFloat = 20
+    var color: Color = Theme.primary
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            MIcon(name: icon, size: size).foregroundStyle(color).frame(width: 44, height: 44)
+                .background(Theme.glass, in: Circle())
+                .overlay(Circle().stroke(Theme.color(0xFFFFFF, alpha: 0.72, darkAlpha: 0.22), lineWidth: 0.8))
+                .shadow(color: Theme.color(0x362D20, 0x3A2E1E, alpha: 0.15, darkAlpha: 0.4), radius: 11, x: 0, y: 8)
+        }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(label)
+    }
+}
+
+struct PageHeader: View {
+    let title: String
+    var leading: String? = nil
+    var leadingLabel = "返回"
+    var action: (() -> Void)? = nil
+    var body: some View {
+        ZStack {
+            Text(verbatim: title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityIdentifier("page-title").accessibilityAddTraits(.isHeader)
+            HStack {
+                if let leading { Button { action?() } label: { MIcon(name: leading, size: 23).foregroundStyle(Theme.primary).frame(width: 48, height: 48) }.accessibilityLabel(leadingLabel) }
+                Spacer()
+            }.padding(.horizontal, 4)
+        }.frame(height: 52).background(Theme.glass.ignoresSafeArea(edges: .top)).overlay(alignment: .bottom) { Rectangle().fill(Theme.color(0x000000, 0xFFFFFF, alpha: 0.06, darkAlpha: 0.1)).frame(height: 0.8) }
+    }
+}
+
+struct TabPage<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        ZStack(alignment: .top) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) { content }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, 68).padding(.bottom, 100)
+            }.scrollDismissesKeyboard(.interactively)
+            PageHeader(title: title)
+        }.background(Theme.canvas)
+    }
+}
+
+struct SoftTag: View {
+    let text: String
+    var color: Color = Theme.primary
+    var body: some View {
+        Text(verbatim: text).font(.system(size: 13, weight: .semibold)).tracking(0.3).frame(minHeight: 19).foregroundStyle(color).padding(.horizontal, 12).padding(.vertical, 4)
+            .background(color.opacity(0.15), in: Capsule())
+    }
+}
+
+private struct FlexWeight: LayoutValueKey { static let defaultValue: CGFloat = 0 }
+extension View { func flutterFlex(_ weight: CGFloat) -> some View { layoutValue(key: FlexWeight.self, value: weight) } }
+struct FlutterColumn: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let weights = subviews.map { $0[FlexWeight.self] }
+        let natural = subviews.map { $0.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height }
+        let fixed = subviews.indices.reduce(CGFloat.zero) { $0 + (weights[$1] == 0 ? natural[$1] : 0) }
+        let total = weights.reduce(0, +)
+        var y = bounds.minY
+        for i in subviews.indices {
+            let height = weights[i] == 0 ? natural[i] : max(0, bounds.height - fixed) * weights[i] / max(1, total)
+            subviews[i].place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: height))
+            y += height
+        }
+    }
+}
+
+extension View {
+    func paperScreen() -> some View { scrollContentBackground(.hidden).background(Theme.canvas) }
+    func paperCard() -> some View { modifier(PaperCardModifier()) }
+}
+private struct PaperCardModifier: ViewModifier {
+    func body(content: Content) -> some View { PaperCard { content } }
+}
+
+struct OutlineButton: View {
+    let title: String
+    var icon: String? = nil
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) { if let icon { MIcon(name: icon, size: 18) }; Text(verbatim: title).font(.system(size: 14, weight: .medium)) }
+                .foregroundStyle(Theme.primary).padding(.horizontal, 16).frame(minHeight: 44)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.divider, lineWidth: 0.8))
+        }.buttonStyle(ReplicaPressStyle())
+    }
+}
+struct EmptyHint: View {
+    let icon: String
+    let message: String
+    var body: some View { VStack(spacing: 16) { MIcon(name: icon, size: 32).foregroundStyle(Theme.subtle); Text(verbatim: message).font(.system(size: 14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }.padding(24).frame(maxWidth: .infinity, minHeight: 180) }
+}
+struct WordWrap: Layout {
+    var spacing: CGFloat = 8
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { arrange(proposal.width ?? 360, subviews).size }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let layout = arrange(bounds.width, subviews)
+        for (view, point) in zip(subviews, layout.points) { view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified) }
+    }
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> (size: CGSize, points: [CGPoint]) {
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, points: [CGPoint] = []
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width { x = 0; y += row + spacing; row = 0 }
+            points.append(CGPoint(x: x, y: y)); x += size.width + spacing; row = max(row, size.height)
+        }
+        return (CGSize(width: width, height: y + row), points)
+    }
+}
+struct FloatingBar<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View { content.padding(8).background(Theme.surface.opacity(0.88), in: RoundedRectangle(cornerRadius: 24)).overlay(RoundedRectangle(cornerRadius: 24).stroke(Theme.divider.opacity(0.6), lineWidth: 0.8)).padding(.horizontal, 24).padding(.vertical, 8) }
+}

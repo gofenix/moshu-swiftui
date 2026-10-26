@@ -1,164 +1,236 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import MoshuCore
-
-struct JSONBackup: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
-    var data = Data()
-    init(data: Data = Data()) { self.data = data }
-    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
-}
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(AppNavigation.self) private var navigation
+    @Environment(\.openURL) private var openURL
+    @State private var clearing = false
+    var body: some View {
+        TabPage(title: "设置") {
+            SectionLabel("偏好设置")
+            Text(verbatim: "只保留会影响学习体验的配置").font(.system(size: 14, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).frame(minHeight: 20, alignment: .leading).padding(.top, 12)
+            SectionLabel("高级题型").padding(.top, 20)
+            PaperCard(padding: 0) {
+                VStack(spacing: 8) {
+                    settingToggle("手动拼写", "输入完整英文单词", "keyboard_rounded", \.preferences.spellingEnabled, "spelling-toggle")
+                    settingToggle("听音选择", "听发音后选择正确释义", "hearing_rounded", \.preferences.listeningEnabled, "listening-toggle")
+                }
+            }.padding(.top, 8)
+            SectionLabel("AI").padding(.top, 20)
+            PaperCard(padding: 0) {
+                Button { navigation.path.append(.aiSettings) } label: {
+                    SettingsRow(icon: "bolt_rounded", title: "AI 阅读配置", subtitle: model.aiConfigured ? "\(model.state.ai.model) · \(model.keyMask)" : "需要自备模型 API Key，费用由服务商收取") {
+                        HStack(spacing: 8) { Text(verbatim: model.aiConfigured ? "已连接" : "未配置").font(.system(size: 12, weight: .semibold)).foregroundStyle(model.aiConfigured ? Theme.success : Theme.subtle); MIcon(name: "chevron_right_rounded", size: 20).foregroundStyle(Theme.subtle) }
+                    }
+                }.buttonStyle(ReplicaPressStyle())
+            }.padding(.top, 8)
+            SectionLabel("数据").padding(.top, 20)
+            PaperCard(padding: 0) {
+                VStack(spacing: 8) {
+                    SettingsRow(icon: "folder_outlined", title: "本地数据", subtitle: "学习记录仅保存在此设备") { EmptyView() }
+                    Button { clearing = true } label: { SettingsRow(icon: "delete_outline_rounded", title: "清理学习数据", subtitle: "保留 AI 配置、当前词书和学习偏好", color: Theme.danger, destructive: true) { EmptyView() } }.buttonStyle(ReplicaPressStyle())
+                }
+            }.padding(.top, 8)
+            SectionLabel("关于").padding(.top, 20)
+            PaperCard(padding: 0) {
+                VStack(spacing: 8) {
+                    external("privacy_tip_outlined", "隐私政策", "了解数据处理和删除方式", "https://gofenix.github.io/codeword/privacy/")
+                    external("support_agent_rounded", "技术支持", "问题反馈与联系方式", "https://gofenix.github.io/codeword/support/")
+                    external("source_outlined", "数据与开源来源", "查看词书和开源组件说明", "https://gofenix.github.io/codeword/support/")
+                }
+            }.padding(.top, 8)
+            VStack(spacing: 4) {
+                Text(verbatim: "墨书 · 本地优先背单词").font(.system(size: 12, weight: .medium))
+                Text(verbatim: "v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.30")").font(.system(size: 11, weight: .medium))
+            }.foregroundStyle(Theme.muted).frame(maxWidth: .infinity).padding(.top, 48)
+        }.alert("清理学习数据", isPresented: $clearing) {
+            Button("取消", role: .cancel) {}
+            Button("清理", role: .destructive) { model.clearLearning() }
+        } message: { Text(verbatim: "将清空背词记录、统计、收藏、已移除词和阅读历史。AI 配置、当前词书和学习偏好会保留。") }
+    }
+    private func settingToggle(_ title: String, _ subtitle: String, _ icon: String, _ key: WritableKeyPath<UserState, Bool>, _ id: String) -> some View {
+        SettingsRow(icon: icon, title: title, subtitle: subtitle) {
+            ReplicaSwitch(title: title, value: Binding(get: { model.state[keyPath: key] }, set: { value in model.commit { $0[keyPath: key] = value } }), identifier: id)
+        }.contentShape(Rectangle()).onTapGesture { model.commit { $0[keyPath: key].toggle() } }
+    }
+    private func external(_ icon: String, _ title: String, _ subtitle: String, _ url: String) -> some View {
+        Button { openURL(URL(string: url)!) } label: { SettingsRow(icon: icon, title: title, subtitle: subtitle) { MIcon(name: "chevron_right_rounded", size: 20).foregroundStyle(Theme.subtle) } }.buttonStyle(ReplicaPressStyle())
+    }
+}
+
+struct SettingsRow<Trailing: View>: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    var color: Color = Theme.primary
+    var destructive = false
+    @ViewBuilder var trailing: Trailing
+    var body: some View {
+        HStack(spacing: 16) {
+            MIcon(name: icon).foregroundStyle(color).frame(width: 44, height: 44).background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: title).font(.system(size: 16, weight: .semibold)).foregroundStyle(destructive ? Theme.danger : Theme.ink).tracking(0.25).frame(minHeight: 23, alignment: .leading)
+                Text(verbatim: subtitle).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).tracking(0.25).lineSpacing(5).lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: 17, alignment: .leading)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            trailing
+        }.padding(16).contentShape(Rectangle())
+    }
+}
+
+struct AIProvider: Identifiable {
+    let name: String, url: String, model: String, icon: String
+    var id: String { name }
+    var local: Bool { name == "Ollama（本地）" }
+    static let all: [AIProvider] = [
+        .init(name: "MiniMax", url: "https://api.minimaxi.com/anthropic", model: "MiniMax-M2.7", icon: "graphic_eq_rounded"),
+        .init(name: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-5-mini", icon: "hub_outlined"),
+        .init(name: "OpenRouter", url: "https://openrouter.ai/api/v1", model: "openrouter/auto", icon: "alt_route_rounded"),
+        .init(name: "DeepSeek", url: "https://api.deepseek.com/v1", model: "deepseek-v4-flash", icon: "water_rounded"),
+        .init(name: "智谱 BigModel", url: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4.6", icon: "auto_awesome_outlined"),
+        .init(name: "月之暗面 Moonshot", url: "https://api.moonshot.cn/v1", model: "kimi-k2.5", icon: "nightlight_outlined"),
+        .init(name: "Ollama（本地）", url: "http://localhost:11434/v1", model: "llama3.2", icon: "lan_outlined"),
+        .init(name: "自定义", url: "", model: "", icon: "code_rounded")
+    ]
+    static func matching(_ url: String) -> AIProvider { all.first { !$0.url.isEmpty && $0.url.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() == url.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() } ?? all.last! }
+}
+
+struct AISettingsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppNavigation.self) private var navigation
     @State private var baseURL = ""
     @State private var aiModel = ""
     @State private var key = ""
-    @State private var status = ""
-    @State private var checking = false
-    @State private var request: Task<Void, Never>?
-    @State private var importing = false
-    @State private var legacy = true
-    @State private var exporting = false
-    @State private var backup = JSONBackup()
-    @State private var plan: ImportPlan?
+    @State private var provider = AIProvider.all[0]
+    @State private var advanced = false
+    @State private var obscure = true
+    @State private var originalKey = ""
+    @State private var keyError: String?
+    @State private var modelError: String?
+    @State private var endpointError: String?
+    @State private var providers = false
     @State private var clearing = false
-    @State private var deletingAI = false
-    @State private var showingNotices = false
+    @State private var discarding = false
+    @State private var checking = false
+    @State private var message: String?
+    @State private var request: Task<Void, Never>?
+    @State private var loaded = false
+    private var dirty: Bool { baseURL != model.state.ai.baseURL || aiModel != model.state.ai.model || key != originalKey }
     var body: some View {
-        Form {
-            Section("学习") {
-                Toggle("手动拼写", isOn: setting(\.preferences.spellingEnabled)).accessibilityIdentifier("spelling-toggle")
-                Toggle("听音选择", isOn: setting(\.preferences.listeningEnabled)).accessibilityIdentifier("listening-toggle")
-            }
-            Section("AI 阅读配置") {
-                Label(model.aiConfigured ? "已连接" : "未配置", systemImage: model.aiConfigured ? "checkmark.shield" : "key")
-                if model.keyStored { Text(model.keyMask).font(.caption.monospaced()) }
-                Menu("选择服务商") {
-                    Button("MiniMax") { preset("https://api.minimaxi.com/anthropic", "MiniMax-M2.7") }
-                    Button("OpenAI") { preset("https://api.openai.com/v1", "gpt-5-mini") }
-                    Button("OpenRouter") { preset("https://openrouter.ai/api/v1", "openrouter/auto") }
-                    Button("DeepSeek") { preset("https://api.deepseek.com/v1", "deepseek-v4-flash") }
-                    Button("智谱 BigModel") { preset("https://open.bigmodel.cn/api/paas/v4", "glm-4.6") }
-                    Button("月之暗面 Moonshot") { preset("https://api.moonshot.cn/v1", "kimi-k2.5") }
-                    Button("Ollama") { preset("http://localhost:11434/v1", "llama3.2") }
-                    Button("自定义") { preset("", "") }
+        VStack(spacing: 0) {
+            PageHeader(title: "AI 阅读", leading: "arrow_back_ios_new_rounded") { if dirty { discarding = true } else if !checking { navigation.back() } }
+                .overlay(alignment: .trailing) { if model.aiConfigured { Menu { Button("清空配置", role: .destructive) { clearing = true } } label: { MIcon(name: "more_vert_rounded").foregroundStyle(Theme.primary).frame(width: 48, height: 48) }.accessibilityLabel("更多") } }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if model.aiConfigured {
+                        HStack(spacing: 8) { MIcon(name: dirty ? "info_outline_rounded" : "check_circle_outline", size: 20); Text(verbatim: dirty ? "更改尚未生效" : "已连接到 \(AIProvider.matching(model.state.ai.baseURL).name)").font(.system(size: 14, weight: .semibold)) }.foregroundStyle(dirty ? Theme.warning : Theme.success).padding(.bottom, 24)
+                    }
+                    fieldLabel("服务商")
+                    Button { providers = true } label: {
+                        HStack(spacing: 12) { MIcon(name: provider.icon, size: 22).foregroundStyle(Theme.primary); Text(verbatim: provider.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink); Spacer(); MIcon(name: "expand_more_rounded").foregroundStyle(Theme.muted) }.padding(16).background(Theme.surface, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider, lineWidth: 1))
+                    }.buttonStyle(.plain).padding(.top, 8).accessibilityIdentifier("ai-provider-selector")
+                    if !provider.local {
+                        fieldLabel("API Key").padding(.top, 24)
+                        HStack {
+                            Group { if obscure { SecureField("输入你的 \(provider.name) API Key", text: $key) } else { TextField("输入你的 \(provider.name) API Key", text: $key) } }.textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("ai-key")
+                            Button { obscure.toggle() } label: { MIcon(name: obscure ? "visibility_outlined" : "visibility_off_outlined", size: 22).foregroundStyle(Theme.muted) }.accessibilityLabel(obscure ? "显示 API Key" : "隐藏 API Key")
+                        }.modifier(ConfigFieldStyle()).padding(.top, 8)
+                        if let keyError { fieldError(keyError) }
+                        HStack(alignment: .top, spacing: 8) { MIcon(name: "lock_outline_rounded", size: 17); Text(verbatim: "API Key 加密保存在本机，仅用于向所选服务商发起请求。").font(.system(size: 12, weight: .medium)).lineSpacing(4) }.foregroundStyle(Theme.muted).padding(.top, 8)
+                    } else { HStack(spacing: 8) { MIcon(name: "lan_outlined", size: 19); Text(verbatim: "Ollama 无需 API Key，仅支持本机 HTTP 地址。").font(.system(size: 13, weight: .medium)) }.foregroundStyle(Theme.muted).padding(.top, 24) }
+                    fieldLabel("Model").padding(.top, 24)
+                    HStack { TextField("输入模型名称", text: $aiModel).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("ai-model"); MIcon(name: "edit_outlined", size: 19).foregroundStyle(Theme.muted) }.modifier(ConfigFieldStyle()).padding(.top, 8)
+                    if let modelError { fieldError(modelError) }
+                    Button { withAnimation(.easeOut(duration: 0.24)) { advanced.toggle() } } label: {
+                        HStack(spacing: 12) { MIcon(name: "settings_outlined", size: 21); VStack(alignment: .leading, spacing: 4) { Text(verbatim: "高级设置").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.ink); Text(verbatim: "Base URL").font(.system(size: 12, weight: .medium)) }; Spacer(); MIcon(name: advanced ? "expand_less_rounded" : "chevron_right_rounded") }.foregroundStyle(Theme.muted).padding(.vertical, 16).contentShape(Rectangle())
+                    }.buttonStyle(.plain).padding(.top, 32).accessibilityIdentifier("ai-advanced-toggle")
+                    if advanced { TextField("https://api.example.com/v1", text: $baseURL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().modifier(ConfigFieldStyle()).accessibilityIdentifier("ai-base-url"); if let endpointError { fieldError(endpointError) } }
+                }.padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 32)
+            }.scrollDismissesKeyboard(.interactively)
+            FloatingBar {
+                VStack(spacing: 12) {
+                    if let message { HStack(alignment: .top, spacing: 8) { MIcon(name: "error_outline", size: 18); Text(verbatim: message).font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading) }.foregroundStyle(Theme.danger) }
+                    PrimaryButton(title: checking ? "正在验证" : "验证并保存", icon: checking ? nil : "verified_user_outlined", enabled: !checking) { verifyAndSave() }
                 }
-                TextField("Base URL", text: $baseURL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                TextField("模型 ID", text: $aiModel).textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField(model.keyStored ? "输入新 Key，留空保留" : "API Key", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button("保存 AI 配置") { save() }.disabled(checking)
-                Button(checking ? "测试中…" : "测试连接") { verify() }.disabled(checking)
-                if checking { Button("取消测试") { request?.cancel(); checking = false } }
-                if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
-                Button("删除 AI 配置", role: .destructive) { deletingAI = true }
-                Text("密钥保存在系统钥匙串。模型费用由服务商收取；仅在点击生成或测试连接时发出请求。本机 Ollama 可不填 Key。")
-                    .font(.caption).foregroundStyle(.secondary)
             }
-            Section("本地数据") {
-                Button("导入旧版墨书文件夹") { legacy = true; importing = true }
-                Button("导入原生备份") { legacy = false; importing = true }
-                Button("导出原生备份") {
-                    do { backup = JSONBackup(data: model.locked ? try Data(contentsOf: model.disk.stateURL) : try Codec.encoder().encode(model.state)); exporting = true }
-                    catch { model.error = error.localizedDescription }
+        }.background(Theme.canvas)
+            .onChange(of: key) { clearErrors() }.onChange(of: aiModel) { clearErrors() }
+            .onChange(of: baseURL) { provider = AIProvider.matching(baseURL); clearErrors() }
+            .onAppear {
+            guard !loaded else { return }; loaded = true
+            baseURL = model.state.ai.baseURL; aiModel = model.state.ai.model; provider = AIProvider.matching(baseURL); advanced = provider.name == "自定义"; key = model.keyStored ? (try? Keychain.load(for: baseURL)) ?? "" : ""; originalKey = key
+        }.onDisappear { request?.cancel() }
+            .sheet(isPresented: $providers) { providerSheet.presentationDetents([.fraction(0.4), .fraction(0.78), .fraction(0.95)]).presentationDragIndicator(.visible).presentationBackground(Theme.surface).presentationCornerRadius(16) }
+            .alert("放弃未保存的更改？", isPresented: $discarding) { Button("继续编辑", role: .cancel) {}; Button("放弃更改", role: .destructive) { navigation.back() } } message: { Text(verbatim: "当前修改尚未验证和保存。") }
+            .alert("清空 AI 配置？", isPresented: $clearing) { Button("取消", role: .cancel) {}; Button("清空", role: .destructive) { clear() } } message: { Text(verbatim: "将移除服务地址、API Key 和模型，本地学习数据不受影响。") }
+    }
+    private func clearErrors() { message = nil; keyError = nil; modelError = nil; endpointError = nil }
+    private func fieldError(_ text: String) -> some View { Text(verbatim: text).font(.system(size: 12)).foregroundStyle(Theme.danger).padding(.top, 8).padding(.horizontal, 12) }
+    private func fieldLabel(_ text: String) -> some View { Text(verbatim: text).font(.system(size: 15, weight: .bold)) }
+    private var providerSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: "选择服务商").font(.system(size: 20, weight: .bold)).padding(.horizontal, 24).padding(.top, 24)
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(AIProvider.all) { item in
+                        Button {
+                            if item.id != provider.id { provider = item; baseURL = item.url; aiModel = item.model; key = ""; advanced = item.name == "自定义"; message = nil }
+                            providers = false
+                        } label: {
+                            HStack(spacing: 16) { MIcon(name: item.icon).foregroundStyle(item.id == provider.id ? Theme.primary : Theme.muted); VStack(alignment: .leading, spacing: 4) { Text(verbatim: item.name).font(.system(size: 16, weight: .semibold)); Text(verbatim: item.name == "自定义" ? "填写任意 OpenAI 兼容端点" : item.model).font(.system(size: 14)).foregroundStyle(Theme.muted) }; Spacer(); if item.id == provider.id { MIcon(name: "check_circle").foregroundStyle(Theme.primary) } }.foregroundStyle(Theme.ink).padding(.horizontal, 24).padding(.vertical, 12)
+                        }.buttonStyle(.plain).accessibilityLabel(item.name)
+                    }
                 }
-                Button("清理学习数据", role: .destructive) { clearing = true }
-                Text("导入和清理前先备份；原文件不变。导出不包含 API Key。清理背词记录、统计、收藏、移出列表和阅读，保留 AI 配置与学习偏好。")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text("自动备份可在“文件 → 我的 iPhone → 墨书 → Moshu → Backups”中找到。").font(.caption).foregroundStyle(.secondary)
-            }
-            Section("关于") {
-                Text("墨书 · 本地优先背单词").font(.headline)
-                LabeledContent("版本", value: "1.0.0 · SwiftUI")
-                Link("隐私政策", destination: URL(string: "https://gofenix.github.io/codeword/privacy/")!)
-                Link("技术支持", destination: URL(string: "https://gofenix.github.io/codeword/support/")!)
-                Link("数据与开源来源", destination: URL(string: "https://gofenix.github.io/codeword/support/")!)
-                Button("查看随包许可证") { showingNotices = true }
-            }
-        }
-        .paperScreen().navigationTitle("设置")
-        .onAppear { baseURL = model.state.ai.baseURL; aiModel = model.state.ai.model }
-        .onDisappear { request?.cancel() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: legacy ? [.folder] : [.json]) { result in
-            do {
-                let url = try result.get(), scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                plan = try legacy ? model.disk.prepareLegacyImport(from: url) : model.disk.prepareNativeImport(from: url)
-            } catch { model.error = "未导入，当前数据未变。\(error.localizedDescription)" }
-        }
-        .fileExporter(isPresented: $exporting, document: backup, contentType: .json, defaultFilename: "moshu-backup-\(Codec.dayKey(Date()))") { result in
-            switch result { case .success: model.notice = "备份已导出，不包含密钥。"; case .failure(let error): model.error = error.localizedDescription }
-        }
-        .sheet(item: $plan) { ImportConfirmation(plan: $0) }
-        .sheet(isPresented: $showingNotices) { NoticesView() }
-        .confirmationDialog("清理全部学习数据？", isPresented: $clearing) {
-            Button("备份并清理", role: .destructive) { model.clearLearning() }
-        } message: { Text("将清理背词记录、统计、收藏、移出词和阅读历史。AI 配置、当前词书和学习偏好会保留。") }
-        .confirmationDialog("删除保存的 AI 配置和密钥？", isPresented: $deletingAI) {
-            Button("删除", role: .destructive) {
-                do { try Keychain.clear(); if model.commit({ $0.ai = AISettings() }) { model.keyStored = false; baseURL = model.state.ai.baseURL; aiModel = model.state.ai.model; key = ""; status = "密钥已删除。" } }
-                catch { model.error = error.localizedDescription }
             }
         }
     }
-    private func setting<T>(_ path: WritableKeyPath<UserState, T>) -> Binding<T> { Binding(get: { model.state[keyPath: path] }, set: { value in model.commit { $0[keyPath: path] = value } }) }
-    private func preset(_ url: String, _ name: String) { baseURL = url; aiModel = name }
-    private var config: AISettings {
-        var s = AISettings(); s.baseURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines); s.model = aiModel.trimmingCharacters(in: .whitespacesAndNewlines); return s
-    }
-    private func save() {
-        do {
-            let s = config
-            _ = try ReadingClient.endpoint(s.baseURL, path: "models")
-            guard !s.model.isEmpty else { throw MoshuError.message("请输入模型 ID。") }
-            if !key.isEmpty { try Keychain.save(key.trimmingCharacters(in: .whitespacesAndNewlines), for: s.baseURL) }
-            guard s.isLocal || Keychain.contains(for: s.baseURL) else { throw MoshuError.message("请填写此服务的 API Key。不同地址的密钥独立保存。") }
-            if model.commit({ $0.ai = s }) { model.keyStored = Keychain.contains(for: s.baseURL); model.keyMask = Keychain.mask(for: s.baseURL); key = ""; status = "已保存。" }
-        } catch { model.error = error.localizedDescription }
-    }
-    private func verify() {
-        checking = true; status = ""
-        let s = config, draft = key
+    private func verifyAndSave() {
+        var config = AISettings(); config.baseURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines); config.model = aiModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        keyError = !provider.local && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "请输入 API Key" : nil
+        modelError = config.model.isEmpty ? "请输入模型名称" : nil
+        endpointError = nil
+        do { _ = try ReadingClient.endpoint(config.baseURL, path: "models") }
+        catch { advanced = true; endpointError = config.baseURL.isEmpty ? "请输入 Base URL" : "远程地址必须使用 HTTPS；HTTP 仅允许本机服务" }
+        guard keyError == nil, modelError == nil, endpointError == nil else { return }
+        checking = true; message = nil
+        let draft = key
         request = Task { @MainActor in
             defer { checking = false }
             do {
-                let secret = draft.isEmpty ? try Keychain.load(for: s.baseURL) : draft
-                try await model.readerClient.verify(settings: s, key: secret)
-                try Task.checkCancellation(); status = "模型目录连接成功。"
-            } catch is CancellationError { status = "已取消。" }
-            catch { status = "模型目录连接失败，部分供应商不支持目录接口。\(error.localizedDescription)" }
+                let secret = provider.local ? "ollama" : draft.isEmpty ? try Keychain.load(for: config.baseURL) : draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                try await model.readerClient.verify(settings: config, key: secret); try Task.checkCancellation()
+                if !provider.local { try Keychain.save(secret, for: config.baseURL) }
+                if model.commit({ $0.ai = config }) { model.keyStored = Keychain.contains(for: config.baseURL); model.keyMask = Keychain.mask(for: config.baseURL); key = ""; navigation.back() }
+            } catch is CancellationError {} catch {
+                let description = error.localizedDescription
+                if description.contains("401") || description.contains("403") { keyError = "鉴权失败，请检查 API Key" }
+                else if description.contains("404") { endpointError = "服务地址或模型不存在，请检查配置"; advanced = true }
+                else if (error as? URLError)?.code == .timedOut { message = "连接超时，请检查网络或服务地址" }
+                else { message = "网络连接失败，请检查网络后重试" }
+            }
         }
     }
-}
-
-struct ImportConfirmation: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    let plan: ImportPlan
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("已先备份") { ForEach(plan.files, id: \.self) { Text($0).font(.caption) } }
-                Section("将合并") {
-                    LabeledContent("复习记录", value: "\(plan.incoming.reviews.count)")
-                    LabeledContent("收藏", value: "\(plan.incoming.favorites.count)")
-                    LabeledContent("阅读", value: "\(plan.incoming.articles.count)")
-                    Text("保留较新的复习记录；统计取每日最大值；重复导入不累加。").font(.caption).foregroundStyle(.secondary)
-                    Button("确认合并导入") { model.applyImport(plan); dismiss() }.buttonStyle(.borderedProminent)
-                }
-            }.paperScreen().navigationTitle("导入预览")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
-        }
+    private func clear() {
+        do {
+            try Keychain.clear()
+            let config = AISettings()
+            if model.commit({ $0.ai = config }) { model.keyStored = false; model.keyMask = ""; baseURL = config.baseURL; aiModel = config.model; key = ""; originalKey = ""; provider = AIProvider.matching(config.baseURL); advanced = false }
+        } catch { message = "清空失败，原配置未改变" }
     }
 }
+private struct ConfigFieldStyle: ViewModifier {
+    func body(content: Content) -> some View { content.font(.system(size: 15, design: .monospaced)).padding(16).background(Theme.surface, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider, lineWidth: 1)) }
+}
 
-struct NoticesView: View {
-    @Environment(\.dismiss) private var dismiss
+struct ReplicaSwitch: View {
+    let title: String
+    @Binding var value: Bool
+    let identifier: String
     var body: some View {
-        NavigationStack {
-            ScrollView { Text((try? Catalog.noticesURL.map { try String(contentsOf: $0, encoding: .utf8) }) ?? "词书来源：Qwerty Learner，GPL v3。完整许可证随源码与应用提供。").font(.footnote).textSelection(.enabled).padding() }
-                .navigationTitle("开源说明").toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-        }
+        Button { withAnimation(.easeOut(duration: 0.18)) { value.toggle() } } label: {
+            Capsule().fill(value ? Theme.primary : Theme.color(0xE2E0DB, 0x484238)).frame(width: 51, height: 31)
+                .overlay(alignment: value ? .trailing : .leading) { Circle().fill(.white).frame(width: 27, height: 27).shadow(color: .black.opacity(0.15), radius: 1, y: 1).padding(2) }
+                .frame(width: 59, height: 48).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityRepresentation { Toggle(title, isOn: $value).accessibilityIdentifier(identifier) }
     }
 }

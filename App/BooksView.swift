@@ -5,87 +5,76 @@ struct BooksView: View {
     @Environment(AppModel.self) private var model
     @State private var search = ""
     @State private var category = "全部"
-    private var filtered: [Book] {
-        model.books.filter { (category == "全部" || $0.category == category) && (search.isEmpty || ($0.name + $0.description + $0.category).localizedCaseInsensitiveContains(search)) }
+    private let categories = ["编程", "考试英语", "青少年英语", "综合"]
+    private var filtered: [Book] { model.books.filter { (category == "全部" || $0.category == category) && (search.isEmpty || ($0.name + $0.category + $0.description).localizedCaseInsensitiveContains(search)) } }
+    private func progress(_ book: Book) -> (learned: Int, total: Int, due: Int) {
+        let reviews = model.state.reviews.values.filter { Learning.vocabID(from: $0.wordId) == book.id && !model.state.removed.contains($0.wordId) && $0.lastReviewedAt != nil }
+        let removed = model.state.removed.filter { Learning.vocabID(from: $0) == book.id }.count
+        return (reviews.filter { $0.repetitions > 0 }.count, max(0, book.wordCount - removed), reviews.filter { ($0.dueAt ?? .distantFuture) <= Date() }.count)
     }
     var body: some View {
-        List {
-            if let book = model.book {
-                Section("正在学习") {
-                    NavigationLink { BookBrowser(book: book) } label: {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("\(book.emoji) \(book.name)").font(.headline)
-                            Text("\(model.learned.count) / \(model.available.count) 词已学").font(.caption).foregroundStyle(.secondary)
-                            ProgressView(value: Double(model.learned.count), total: Double(max(1, model.available.count)))
-                        }.padding(.vertical, 8)
+        TabPage(title: "词书") {
+            SectionLabel("当前词书")
+            if let book = model.book { current(book).padding(.top, 16) }
+            HStack(spacing: 12) {
+                MIcon(name: "search_rounded", size: 20).foregroundStyle(Theme.muted)
+                TextField("搜索词书或分类", text: $search).font(.system(size: 16)).tracking(0.5).autocorrectionDisabled().accessibilityIdentifier("book-search")
+                if !search.isEmpty { Button { search = "" } label: { MIcon(name: "close_rounded", size: 20) }.accessibilityLabel("清空搜索") }
+            }.padding(.horizontal, 16).frame(height: 56).background(Theme.surface, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.divider, lineWidth: 0.8)).padding(.top, 24)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(["全部"] + categories, id: \.self) { value in
+                        Button { category = value } label: {
+                            Text(verbatim: value).font(.system(size: 12, weight: .semibold)).foregroundStyle(category == value ? Theme.primary : Theme.muted)
+                                .padding(.horizontal, 16).frame(height: 36).background(category == value ? Theme.primarySoft : .clear, in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(category == value ? Theme.primary : Theme.divider, lineWidth: 0.8))
+                        }.buttonStyle(.plain)
                     }
-                }
+                }.frame(height: 44)
+            }.padding(.top, 12)
+            if filtered.isEmpty { EmptyHint(icon: "search_off_outlined", message: "没有找到相关词书").padding(.top, 20) }
+            ForEach(categories.filter { group in filtered.contains { $0.category == group } }, id: \.self) { group in
+                let books = filtered.filter { $0.category == group }
+                SectionLabel("\(group) · \(books.count)").padding(.top, 20)
+                PaperCard(padding: 0) {
+                    VStack(spacing: 8) { ForEach(books) { book in bookRow(book) } }
+                }.padding(.top, 8)
             }
-            Section {
-                Picker("分类", selection: $category) {
-                    ForEach(["全部", "编程", "考试英语", "青少年英语", "综合"], id: \.self) { Text($0) }
-                }
-            }
-            Section("词书 · \(filtered.count) 本") {
-                ForEach(filtered) { book in
-                    Button { model.select(book) } label: {
-                        HStack(spacing: 16) {
-                            Text(book.emoji).font(.largeTitle)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(book.name).font(.headline).foregroundStyle(.primary)
-                                Text("\(book.category) · \(book.wordCount) 词").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if model.state.selectedVocabId == book.id { Image(systemName: "checkmark.circle.fill") }
-                        }.padding(.vertical, 10)
-                    }.accessibilityIdentifier("book-\(book.id)")
-                        .contextMenu { NavigationLink("浏览单词") { BookBrowser(book: book) } }
-                }
-            }
-            Section { Text("词库来源：Qwerty Learner\n43 本 · 160693 词 · 离线可用").font(.caption).foregroundStyle(.secondary) }
-        }
-        .paperScreen().navigationTitle("词书")
-        .searchable(text: $search, prompt: "搜索词书")
-    }
-}
-
-struct BookBrowser: View {
-    @Environment(AppModel.self) private var model
-    let book: Book
-    @State private var words: [Word] = []
-    @State private var search = ""
-    @State private var filter = "全部"
-    @State private var detail: Word?
-    @State private var loadError: String?
-    private var filtered: [Word] {
-        words.filter { word in
-            !model.state.removed.contains(word.id) &&
-            (filter != "收藏" || model.state.favorites.contains(word.id)) &&
-            (filter != "已学" || model.state.reviews[word.id]?.lastReviewedAt != nil) &&
-            (search.isEmpty || word.word.localizedCaseInsensitiveContains(search) || word.translation.localizedCaseInsensitiveContains(search))
         }
     }
-    var body: some View {
-        List {
-            Picker("筛选", selection: $filter) { ForEach(["全部", "已学", "收藏"], id: \.self) { Text($0) } }.pickerStyle(.segmented)
-            if let loadError { Text(loadError).foregroundStyle(.secondary) }
-            ForEach(filtered) { word in
-                Button { detail = word } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(word.word).font(.headline).foregroundStyle(.primary)
-                            if model.state.favorites.contains(word.id) { Image(systemName: "star.fill") }
-                            Spacer()
-                            Text(model.state.reviews[word.id]?.mastery ?? "待学习").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Text(word.translation).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                    }.padding(.vertical, 5)
+    private func current(_ book: Book) -> some View {
+        let p = progress(book)
+        return Button { model.select(book) } label: {
+            PaperCard(padding: 16) {
+                VStack(spacing: 12) {
+                    HStack(spacing: 12) {
+                        Text(verbatim: String(book.name.prefix(1))).font(Theme.serif(22)).foregroundStyle(Theme.onPrimaryContainer).frame(width: 48, height: 58).background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 6))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: book.name).font(Theme.serif(20)).foregroundStyle(Theme.ink).lineLimit(1)
+                            if !book.description.isEmpty && book.description != book.name { Text(verbatim: book.description).font(.system(size: 12)).foregroundStyle(Theme.muted).frame(minHeight: 17, alignment: .leading).lineLimit(1) }
+                            Text(verbatim: "当前词书 · 已学 \(p.learned) / \(p.total)").font(.system(size: 12)).foregroundStyle(Theme.muted).frame(minHeight: 17, alignment: .leading)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        MIcon(name: "arrow_forward_rounded").foregroundStyle(Theme.primary)
+                    }
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) { Theme.mutedSurface; Theme.sage.frame(width: proxy.size.width * Double(p.learned) / Double(max(1, p.total))) }.clipShape(Capsule())
+                    }.frame(height: 6)
                 }
             }
-        }
-        .paperScreen().navigationTitle(book.name).navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $search, prompt: "单词或释义")
-        .task { do { let id = book.id; words = try await Task.detached { try Catalog.words(id) }.value } catch { loadError = error.localizedDescription } }
-        .sheet(item: $detail) { WordDetail(word: $0) }
+        }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("当前词书：\(book.name)")
+    }
+    private func bookRow(_ book: Book) -> some View {
+        let p = progress(book), selected = model.state.selectedVocabId == book.id
+        let tint: Color = book.category == "编程" ? Theme.primary : book.category == "考试英语" ? Theme.color(0xB4693A) : book.category == "青少年英语" ? Theme.sage : Theme.color(0xB08A3E)
+        return Button { model.select(book) } label: {
+            HStack(spacing: 12) {
+                Text(verbatim: String(book.name.prefix(1))).font(Theme.serif(16)).foregroundStyle(tint).frame(width: 38, height: 46).background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) { Text(verbatim: book.name).font(Theme.serif(16)).frame(minHeight: 24).foregroundStyle(selected ? Theme.primary : Theme.ink).lineLimit(1); if selected { SoftTag(text: "当前") } }
+                    Text(verbatim: p.due > 0 ? "待复习 \(p.due) · 已学 \(p.learned) / \(p.total)" : "已学 \(p.learned) / \(p.total)").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 16, alignment: .leading)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                MIcon(name: "chevron_right_rounded").foregroundStyle(Theme.subtle)
+            }.padding(.horizontal, 16).padding(.vertical, 12)
+        }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(book.name).accessibilityIdentifier("book-" + book.id)
     }
 }

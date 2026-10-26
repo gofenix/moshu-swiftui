@@ -102,4 +102,44 @@ import MoshuCore
     }
 
     private func temporary() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("moshu-app-test-" + UUID().uuidString) }
+    @Test func legacyImportIsAutomaticBackedUpAndOnlyRunsOnce() throws {
+        let root = temporary(); defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("LegacyImport")
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let bytes = Data(#"{"schemaVersion":2,"favorites":["qwerty_coder_ab"],"selectedVocabId":"qwerty_ai"}"#.utf8)
+        try bytes.write(to: source.appendingPathComponent("codeword_user_data.json"))
+        let first = AppModel(directory: root, audioEnabled: false)
+        #expect(first.state.selectedVocabId == "qwerty_ai")
+        #expect(first.state.favorites.contains("qwerty_coder_ab"))
+        #expect(try Data(contentsOf: source.appendingPathComponent("codeword_user_data.json")) == bytes)
+        let backups = try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("Backups"), includingPropertiesForKeys: nil)
+        #expect(backups.count == 1)
+        #expect(try Data(contentsOf: backups[0].appendingPathComponent("codeword_user_data.json")) == bytes)
+        first.clearLearning()
+        let reopened = AppModel(directory: root, audioEnabled: false)
+        #expect(reopened.state.favorites.isEmpty)
+        #expect(reopened.state.selectedVocabId == "qwerty_ai")
+    }
+
+    @Test func readingPoolSpansBooksAndKeepsDueWordsWhenRotating() throws {
+        let root = temporary(); defer { try? FileManager.default.removeItem(at: root) }
+        let model = AppModel(directory: root, audioEnabled: false)
+        let coder = Array(model.words.filter { Learning.vocabID(from: $0.id) == "qwerty_coder" }.prefix(8)), other = try Catalog.words("qwerty_cet4")[0], now = Date()
+        var overdue = Review(wordId: other.id).scheduled(quality: 4, now: now.addingTimeInterval(-2 * 86400))
+        overdue.dueAt = now.addingTimeInterval(-86400)
+        model.commit { state in
+            for word in coder { state.reviews[word.id] = Review(wordId: word.id).scheduled(quality: 4, now: now) }
+            state.reviews[other.id] = overdue
+        }
+        let candidates = model.readingCandidates(now: now)
+        #expect(candidates.count == 9 && candidates.first?.id == other.id)
+        let first = selectReadingWords(candidates, reviews: model.state.reviews, now: now)
+        let rotated = selectReadingWords(candidates, reviews: model.state.reviews, rotation: 1, now: now)
+        #expect(first.count == 6 && rotated.count == 6)
+        #expect(first.first?.id == other.id && rotated.first?.id == other.id)
+        #expect(Set(first.map(\.id)) != Set(rotated.map(\.id)))
+        model.remove(other.id)
+        #expect(!model.readingCandidates(now: now).contains { $0.id == other.id })
+    }
+
 }

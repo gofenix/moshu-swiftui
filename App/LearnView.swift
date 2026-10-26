@@ -6,156 +6,239 @@ struct LearnView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var session: LearningSession?
     var body: some View {
-        Group {
-            if let session { SessionView(session: session) }
-            else { ProgressView("加载词书…") }
-        }
-        .background(Theme.paper)
-        .navigationTitle("单词").navigationBarTitleDisplayMode(.inline)
-        .onAppear { if session == nil { session = LearningSession(model: model) } }
-        .onChange(of: model.state.selectedVocabId) { session = LearningSession(model: model) }
-        .onChange(of: model.dataGeneration) { session = LearningSession(model: model) }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active, session?.finished == true, !Learning.eligible(words: model.words, state: model.state).isEmpty { session = LearningSession(model: model) }
-        }
+        Group { if let session { SessionView(session: session) } else { ProgressView().tint(Theme.primary) } }
+            .background(Theme.canvas)
+            .onAppear { if session == nil { session = LearningSession(model: model) } }
+            .onChange(of: model.state.selectedVocabId) { session = LearningSession(model: model) }
+            .onChange(of: model.dataGeneration) { session = LearningSession(model: model) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active, session?.finished == true, !Learning.eligible(words: model.words, state: model.state).isEmpty { session = LearningSession(model: model) }
+            }
     }
 }
 
 struct SessionView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var session: LearningSession
     @State private var removing = false
-    @State private var detail: Word?
+    @State private var selected: Int?
+    @State private var dragDy: CGFloat = 0
+    @State private var turningPage = false
+    @State private var answerTask: Task<Void, Never>?
     @FocusState private var typing: Bool
-
+    private var cards: Bool { model.state.preferences.learningMode == "swipe" }
     var body: some View {
+        ZStack(alignment: .topTrailing) {
+            if let q = session.current {
+                if session.wrong { wrongDetail(q) } else if cards { card(q) } else { quiz(q) }
+                GlassIconButton(icon: cards ? "quiz_outlined" : "swipe_vertical_rounded", label: cards ? "切换到选择题" : "切换到卡片", color: Theme.muted) {
+                    answerTask?.cancel(); selected = nil
+                    model.commit { $0.preferences.learningMode = cards ? "quiz" : "swipe" }
+                }.padding(.trailing, 12).padding(.top, 8)
+            } else { empty }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onChange(of: model.state.preferences) { session.preferencesChanged() }
+            .onChange(of: model.state.removed) { session.removedChanged() }
+            .onChange(of: session.current?.id) { dragDy = 0; turningPage = false; selected = nil; typing = session.current?.kind == .spelling && !cards }
+            .onDisappear { answerTask?.cancel(); model.audio.stop() }
+            .alert("移除该词？", isPresented: $removing) {
+                Button("取消", role: .cancel) {}
+                Button("移除", role: .destructive) { if let q = session.current { model.remove(q.word.id) } }
+            } message: { Text(verbatim: "「\(session.current?.word.word ?? "")」将不再出现在学习队列中，可在设置中恢复。") }
+    }
+    private var empty: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 12) {
-                HStack {
-                    Button { model.destination = .books } label: { Label(model.book?.name ?? "选择词书", systemImage: "book.closed") }
-                    Spacer()
-                    Text("已答 \(session.answered) · 正确 \(session.correct)").font(.caption).foregroundStyle(.secondary).monospacedDigit().accessibilityIdentifier("session-progress")
-                }
-                Picker("学习模式", selection: Binding(get: { model.state.preferences.learningMode }, set: { mode in model.commit { $0.preferences.learningMode = mode } })) {
-                    Text("测验").tag("quiz"); Text("卡片").tag("swipe")
-                }.pickerStyle(.segmented).disabled(session.wrong).accessibilityIdentifier("learning-mode")
-            }.padding(.horizontal, 20).padding(.vertical, 12)
-            if let question = session.current {
-                if model.state.preferences.learningMode == "swipe" { card(question) }
-                else { quiz(question) }
-            } else {
-                ContentUnavailableView("当前没有待学单词", systemImage: "checkmark.seal", description: Text("到期词与未学词都完成了，可以阅读复现或选择另一本词书。"))
-                HStack {
-                    Button("去阅读") { model.destination = .reading }
-                    Button("选词书") { model.destination = .books }
-                }.buttonStyle(.borderedProminent).padding()
-            }
-        }
-        .onChange(of: model.state.preferences) { session.preferencesChanged() }
-        .onChange(of: model.state.removed) { session.removedChanged() }
-        .onDisappear { model.audio.stop() }
-        .sheet(item: $detail) { WordDetail(word: $0) }
-        .confirmationDialog("将此词移出学习队列？", isPresented: $removing) {
-            Button("移出", role: .destructive) { if let q = session.current { model.remove(q.word.id) } }
-        } message: { Text("学习记录会保留。清理学习数据会同时清除已移出列表。") }
+            MIcon(name: "inbox_outlined", size: 38).foregroundStyle(Theme.subtle)
+            Text(verbatim: "当前没有待学单词").font(.system(size: 20, weight: .bold)).padding(.top, 16)
+            Text(verbatim: "可以去阅读巩固，或选择其他词书").font(.system(size: 14)).foregroundStyle(Theme.muted).padding(.top, 8)
+            HStack(spacing: 12) {
+                OutlineButton(title: "去阅读", icon: "menu_book_outlined") { model.destination = .reading }
+                PrimaryButton(title: "选择词书", icon: "library_books_outlined") { model.destination = .books }
+            }.padding(.top, 24)
+        }.padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-
-    private func wordActions(_ q: Question) -> some View {
-        HStack {
-            Text(q.retry ? "巩固重现" : model.state.reviews[q.word.id] == nil ? "新词" : "复习").font(.caption).foregroundStyle(.secondary)
-            Spacer()
-            Button { model.favorite(q.word.id) } label: { Image(systemName: model.state.favorites.contains(q.word.id) ? "star.fill" : "star") }.accessibilityLabel("收藏当前词")
-            Button { removing = true } label: { Image(systemName: "minus.circle") }.accessibilityLabel("移出当前词").padding(.leading, 14)
-        }.padding(.vertical, 4)
-    }
-
     private func quiz(_ q: Question) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(spacing: 18) {
-                    wordActions(q).id("top")
-                    Text(q.kind.label).font(.caption).foregroundStyle(.secondary)
-                    if q.kind == .listening {
-                        Button { model.speak(q.word) } label: { Image(systemName: "speaker.wave.2.fill").font(.largeTitle).padding(26) }
-                            .buttonStyle(.bordered).accessibilityLabel("播放听音题")
-                    } else {
-                        Text(q.kind == .meaning ? q.word.word : Learning.compactMeaning(q.word.translation))
-                            .font(q.kind == .meaning ? .system(size: 38, weight: .semibold, design: .rounded) : .title3)
-                            .multilineTextAlignment(.center).frame(maxWidth: .infinity, minHeight: 70).accessibilityIdentifier("question-prompt")
-                        if q.kind == .meaning, !q.word.phonetic.isEmpty { Text(q.word.phonetic).foregroundStyle(.secondary) }
+        FlutterColumn {
+            Color.clear.flutterFlex(3)
+            ScrollView { prompt(q).frame(maxWidth: .infinity) }.flutterFlex(4)
+            Group {
+                if q.kind == .spelling {
+                    VStack(spacing: 12) {
+                        Spacer(minLength: 0)
+                        HStack {
+                            MIcon(name: "keyboard_rounded").foregroundStyle(Theme.muted)
+                            TextField("输入英文单词", text: $session.typed).multilineTextAlignment(.center).focused($typing)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
+                                .onSubmit { submit(q) }.accessibilityIdentifier("spelling-answer")
+                        }.padding(16).background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.divider, lineWidth: 0.8))
+                        PrimaryButton(title: "确认", height: 52, enabled: selected == nil) { submit(q) }
                     }
-                    if q.kind == .spelling {
-                        TextField("输入英文单词", text: $session.typed).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .textFieldStyle(.roundedBorder).font(.title3).focused($typing).submitLabel(.done)
-                            .onSubmit { submit(q) }.disabled(session.wrong).accessibilityIdentifier("spelling-answer")
-                        Button("提交") { typing = false; submit(q) }.buttonStyle(.borderedProminent).disabled(session.wrong || session.typed.trimmingCharacters(in: .whitespaces).isEmpty)
-                    } else {
-                        ForEach(Array(q.options.enumerated()), id: \.offset) { i, option in
-                            Button { session.answer(i == q.correctIndex ? (q.retry ? 3 : 4) : 0) } label: {
-                                HStack(spacing: 14) {
-                                    Text(String(UnicodeScalar(65 + i)!)).font(.caption.bold()).foregroundStyle(.secondary)
-                                    Text(option).foregroundStyle(.primary).multilineTextAlignment(.leading)
-                                    Spacer(minLength: 0)
-                                }.padding(16).frame(maxWidth: .infinity, minHeight: 56).background(Theme.surface, in: RoundedRectangle(cornerRadius: 16))
-                            }.buttonStyle(.plain).disabled(session.wrong).accessibilityIdentifier("answer-\(i)")
+                } else {
+                    ScrollView {
+                        VStack(spacing: 12) {
+                            ForEach(Array(q.options.enumerated()), id: \.offset) { i, option in
+                                Button { choose(i, q) } label: {
+                                    HStack(spacing: 12) {
+                                        Text(verbatim: String(UnicodeScalar(65 + i)!)).font(.system(size: 12, weight: .bold))
+                                            .foregroundStyle(selected == i ? Color.white : Theme.muted).frame(width: 30, height: 30)
+                                            .background(selected == i ? optionColor(i, q) : Theme.mutedSurface, in: Circle())
+                                        Text(verbatim: option).font(.system(size: 14, weight: .medium)).lineSpacing(4).multilineTextAlignment(.leading).foregroundStyle(selected == i ? optionColor(i, q) : Theme.ink)
+                                        Spacer(minLength: 0)
+                                        if selected == i && i == q.correctIndex { MIcon(name: "check_circle_rounded", size: 20).foregroundStyle(Theme.success) }
+                                    }.padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 60)
+                                        .background { if selected == i { i == q.correctIndex ? Theme.sageSoft : Theme.danger.opacity(0.08) } else { Theme.card } }
+                                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected == i ? optionColor(i, q) : Theme.subtle.opacity(0.2), lineWidth: 0.8))
+                                        .shadow(color: Theme.color(0x0F0D09).opacity(0.07), radius: 10, x: 0, y: 8)
+                                        .opacity(selected != nil && selected != i ? 0.45 : 1)
+                                }.buttonStyle(ReplicaPressStyle()).disabled(selected != nil).accessibilityIdentifier("answer-\(i)")
+                            }
                         }
                     }
-                    if session.wrong {
-                        VStack(alignment: .leading, spacing: 16) {
-                            Label("再记一次", systemImage: "arrow.clockwise").font(.headline).foregroundStyle(.orange)
-                            Text(q.word.word).font(.title2.bold())
-                            Text(q.word.translation)
-                            audio(q.word)
-                            Button("继续，稍后重试") { session.continueAfterWrong() }.buttonStyle(.borderedProminent)
-                            Button("跳过重试") { session.continueAfterWrong(skip: true) }
-                        }.paperCard().id("wrong-detail")
-                    } else {
-                        Button("不知道，查看解析") { typing = false; session.answer(0) }.font(.callout).padding(.vertical, 8)
-                    }
-                    if let message = model.audioMessage { Text(message).font(.caption).foregroundStyle(.secondary) }
-                }.padding(20)
+                }
+            }.padding(.bottom, 24).flutterFlex(6)
+        }.padding(.horizontal, 24)
+    }
+    @ViewBuilder private func prompt(_ q: Question) -> some View {
+        switch q.kind {
+        case .meaning:
+            VStack(spacing: 0) {
+                wordTitle(q.word)
+                Text(verbatim: q.word.phonetic).font(.system(size: min(16, max(12, Theme.fittedSize(q.word.word) * 0.28)))).foregroundStyle(Theme.muted).padding(.top, 12)
+                play(q.word).padding(.top, 8)
+                Text(verbatim: "最符合该单词意思的是？").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 8)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: session.wrong) { _, wrong in if wrong { withAnimation { proxy.scrollTo("wrong-detail", anchor: .bottom) } } }
-            .onChange(of: session.current?.id) { _, _ in withAnimation { proxy.scrollTo("top", anchor: .top) } }
+        case .word:
+            VStack(spacing: 12) { meaning(q.word); Text(verbatim: "选择对应的英文").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.subtle) }
+        case .listening:
+            VStack(spacing: 16) { largePlay(q.word); Text(verbatim: "点击播放发音").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.subtle) }
+        case .spelling:
+            VStack(spacing: 0) {
+                meaning(q.word); largePlay(q.word).padding(.top, 16)
+                Text(verbatim: "听音或根据释义拼写").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 12)
+            }
         }
     }
-
+    private func wordTitle(_ word: Word, identifier: String = "question-prompt") -> some View {
+        Text(verbatim: word.word).font(Theme.serif(Theme.fittedSize(word.word))).tracking(-Theme.fittedSize(word.word) * 0.021)
+            .lineLimit(1).minimumScaleFactor(0.3).frame(maxWidth: .infinity).accessibilityIdentifier(identifier)
+    }
+    private func meaning(_ word: Word) -> some View {
+        let text = Learning.compactMeaning(word.translation)
+        return Text(verbatim: text).font(.system(size: Theme.fittedSize(text, base: 28, reference: 12), weight: .bold)).lineSpacing(6)
+            .multilineTextAlignment(.center).lineLimit(3).padding(.horizontal, 16).accessibilityIdentifier("question-prompt")
+    }
+    private func play(_ word: Word) -> some View { GlassIconButton(icon: "volume_up_outlined", label: "播放发音") { model.speak(word) } }
+    private func largePlay(_ word: Word) -> some View {
+        Button { model.speak(word) } label: {
+            MIcon(name: "volume_up_rounded", size: 48).foregroundStyle(Theme.primary).frame(width: 120, height: 120)
+                .background(Theme.surface.opacity(0.7), in: Circle()).overlay(Circle().stroke(Theme.divider.opacity(0.5), lineWidth: 0.8))
+        }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音")
+    }
+    private func wrongDetail(_ q: Question) -> some View {
+        VStack(spacing: 0) {
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        wordTitle(q.word)
+                        Text(verbatim: [q.word.phonetic, q.word.pos].filter { !$0.isEmpty }.joined(separator: "  ·  ")).font(.system(size: 15)).foregroundStyle(Theme.muted).padding(.top, 8)
+                        play(q.word).padding(.top, 8)
+                        Text(verbatim: "正确答案").font(.system(size: 12, weight: .semibold)).tracking(1).foregroundStyle(Theme.success).padding(.top, 24)
+                        Text(verbatim: q.word.translation).font(.system(size: 18, weight: .bold)).lineSpacing(7).multilineTextAlignment(.center).padding(.top, 8)
+                        example(q.word)
+                        HStack(spacing: 16) {
+                            OutlineButton(title: model.state.favorites.contains(q.word.id) ? "已收藏" : "加入收藏", icon: model.state.favorites.contains(q.word.id) ? "star_rounded" : "star_outline_rounded") { model.favorite(q.word.id) }
+                            Button { removing = true } label: { HStack(spacing: 6) { MIcon(name: "delete_outline_rounded", size: 18); Text(verbatim: "移除该词").font(.system(size: 14, weight: .medium)) }.frame(minHeight: 44) }.buttonStyle(.plain).foregroundStyle(Theme.muted)
+                        }.padding(.top, 16)
+                    }.frame(maxWidth: .infinity).padding(.vertical, 32).frame(minHeight: geometry.size.height)
+                }
+            }
+            PrimaryButton(title: "继续", height: 52) { session.continueAfterWrong() }.padding(.top, 16).padding(.bottom, 24)
+        }.padding(.horizontal, 24)
+    }
     private func card(_ q: Question) -> some View {
         GeometryReader { geometry in
-            VStack(spacing: 24) {
-                wordActions(q)
-                Spacer(minLength: 8)
-                Text(q.word.word).font(.system(size: 40, weight: .semibold, design: .rounded)).minimumScaleFactor(0.5).lineLimit(2)
-                if !q.word.phonetic.isEmpty { Text(q.word.phonetic).foregroundStyle(.secondary) }
-                Text(q.word.translation).font(.title3).multilineTextAlignment(.center).lineLimit(6).minimumScaleFactor(0.8)
-                audio(q.word)
-                Button("详细释义") { detail = q.word }.font(.caption)
-                Spacer(minLength: 8)
-                HStack {
-                    Button("上一个", systemImage: "arrow.down") { session.back() }.disabled(session.history.isEmpty)
-                    Spacer()
-                    Button("下一个", systemImage: "arrow.up") { nextCard(q) }.buttonStyle(.borderedProminent)
-                }
-                Text("上滑下一词 · 下滑回看\n停留时间用于判断熟悉程度").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 24).onEnded { value in
-                    if value.translation.height < -geometry.size.height * 0.3 || value.velocity.height < -500 { nextCard(q) }
-                    else if value.translation.height > geometry.size.height * 0.3 || value.velocity.height > 500 { session.back() }
+            let height = geometry.size.height, previous = session.history.last
+            let next = session.questions.indices.contains(session.index + 1) ? session.questions[session.index + 1] : nil
+            ZStack {
+                if let previous { cardPage(previous.word, animated: false).offset(y: -height + dragDy).accessibilityHidden(true) }
+                cardPage(q.word, animated: true).offset(y: dragDy)
+                if let next { cardPage(next.word, animated: false).offset(y: height + dragDy).accessibilityHidden(true) }
+            }.frame(width: geometry.size.width, height: height).clipped().contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 6).onChanged { value in
+                    guard !turningPage else { return }
+                    let raw = value.translation.height
+                    let atEdge = raw > 0 && previous == nil || raw < 0 && next == nil
+                    dragDy = atEdge ? (raw < 0 ? -1 : 1) * (1 - 1 / (abs(raw) * 0.55 / height + 1)) * height : raw
+                }.onEnded { value in
+                    guard !turningPage else { return }
+                    let forward = next != nil && (value.translation.height < -height * 0.3 || value.velocity.height < -500)
+                    let backward = previous != nil && (value.translation.height > height * 0.3 || value.velocity.height > 500)
+                    guard forward || backward else { withAnimation(.spring(response: 0.32, dampingFraction: 1)) { dragDy = 0 }; return }
+                    turningPage = true
+                    withAnimation(.spring(response: 0.32, dampingFraction: 1), completionCriteria: .logicallyComplete) {
+                        dragDy = forward ? -height : height
+                    } completion: {
+                        if forward { nextCard(q) } else { session.back() }
+                        var transaction = Transaction(); transaction.disablesAnimations = true
+                        withTransaction(transaction) { dragDy = 0; turningPage = false }
+                    }
                 })
-                .accessibilityAction(named: Text("下一个")) { session.answer(Learning.swipeQuality(milliseconds: 5000, review: model.state.reviews[q.word.id]), objective: false) }
-                .accessibilityAction(named: Text("上一个")) { session.back() }
+                .accessibilityAction(named: Text(verbatim: "下一个")) { session.answer(Learning.swipeQuality(milliseconds: 5000, review: model.state.reviews[q.word.id]), objective: false) }
+                .accessibilityAction(named: Text(verbatim: "上一个")) { session.back() }
+        }
+    }
+    private func cardPage(_ word: Word, animated: Bool) -> some View {
+        FlutterColumn {
+            Color.clear.flutterFlex(3)
+            VStack(spacing: 0) {
+                wordTitle(word, identifier: animated ? "question-prompt" : "adjacent-word")
+                Color.clear.frame(height: 12)
+                if !word.phonetic.isEmpty { Text(verbatim: word.phonetic).font(.system(size: 15.7)).foregroundStyle(Theme.muted) }
+                Button { model.speak(word) } label: { MIcon(name: "volume_up_outlined", size: 20).foregroundStyle(Theme.primary).frame(width: 44, height: 44).background(Theme.primary.opacity(0.1), in: Circle()) }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音").padding(.top, 8)
+                if !word.pos.isEmpty { Text(verbatim: word.pos).font(.system(size: 13)).foregroundStyle(Theme.subtle).padding(.top, 8) }
+                VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: $0).font(.system(size: 18, weight: .bold)).lineSpacing(6).multilineTextAlignment(.center).padding(.vertical, 4) } }.padding(.top, 24)
+                example(word, top: 20)
+            }.frame(maxWidth: .infinity)
+            Color.clear.flutterFlex(4)
+            MasteryFooter(label: model.state.reviews[word.id]?.mastery ?? "新词", animated: animated).id(word.id)
+            Color.clear.frame(height: 12)
+        }.padding(.horizontal, 24)
+    }
+    @ViewBuilder private func example(_ word: Word, top: CGFloat = 24) -> some View {
+        if !word.exampleEn.isEmpty {
+            PaperCard(padding: 16) { VStack(alignment: .leading, spacing: 8) { Text(verbatim: word.exampleEn).font(.system(size: 14)).lineSpacing(6); if !word.exampleCn.isEmpty { Text(verbatim: word.exampleCn).font(.system(size: 13)).foregroundStyle(Theme.muted).lineSpacing(5) } } }.padding(.top, top)
+        }
+    }
+    private func optionColor(_ i: Int, _ q: Question) -> Color { selected == i ? i == q.correctIndex ? Theme.success : Theme.danger : Theme.muted }
+    private func choose(_ i: Int, _ q: Question) {
+        guard selected == nil else { return }; selected = i
+        let correct = i == q.correctIndex
+        UIImpactFeedbackGenerator(style: correct ? .light : .heavy).impactOccurred()
+        answerTask = Task { @MainActor in
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(correct ? 500 : 240)) }
+            guard !Task.isCancelled, session.current?.id == q.id else { return }
+            session.answer(correct ? (q.retry ? 3 : 4) : 0)
         }
     }
     private func nextCard(_ q: Question) { session.answer(Learning.swipeQuality(milliseconds: Int(Date().timeIntervalSince(session.startedAt) * 1000), review: model.state.reviews[q.word.id]), objective: false) }
-    private func submit(_ q: Question) {
-        guard !session.typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        session.answer(Learning.typedCorrect(session.typed, word: q.word) ? (q.retry ? 3 : 4) : 0)
-    }
-    private func audio(_ word: Word) -> some View {
-        HStack {
-            Button("词音", systemImage: "speaker.wave.2") { model.speak(word) }
-            Button("系统朗读") { model.speak(word, system: true) }
-        }.buttonStyle(.bordered)
+    private func submit(_ q: Question) { guard !session.typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }; typing = false; session.answer(Learning.typedCorrect(session.typed, word: q.word) ? (q.retry ? 3 : 4) : 0) }
+}
+
+private struct MasteryFooter: View {
+    let label: String
+    var animated = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var value: Double = 0
+    private var baseline: Double { ["新词": 0.15, "陌生": 0.2, "模糊": 0.4, "认识": 0.65, "熟悉": 0.85][label] ?? 0.15 }
+    private var color: Color { ["新词", "陌生"].contains(label) ? Theme.danger : label == "模糊" ? Theme.warning : Theme.success }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: label).font(.system(size: 11, weight: .semibold)).tracking(0.5).foregroundStyle(color)
+            GeometryReader { proxy in ZStack(alignment: .leading) { color.opacity(0.08); color.frame(width: proxy.size.width * (!animated || reduceMotion ? baseline : value)) } }.frame(height: 2)
+        }.accessibilityElement(children: .ignore).accessibilityLabel("掌握程度：\(label)")
+            .task { value = baseline; if animated && !reduceMotion { withAnimation(.linear(duration: 18)) { value = 1 } } }
     }
 }

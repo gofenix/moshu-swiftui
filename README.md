@@ -15,7 +15,7 @@
 ./scripts/run.sh
 ```
 
-脚本选择当前已启动的 iPhone 模拟器，否则启动可用列表中的第一台 iPhone。可以设置 `MOSHU_SIMULATOR_UDID` 指定设备。Release 构建产物为 `dist/Moshu-iPhone-Simulator.zip`。解压后可将 `Moshu.app` 拖入已启动的模拟器；或执行：
+脚本选择当前已启动的 iPhone 模拟器，否则启动可用列表中的第一台 iPhone。可以设置 `MOSHU_SIMULATOR_UDID` 指定设备。Release 构建产物为 `dist/Moshu-iPhone-Simulator.zip`。本任务已由代理在 iPhone 18 Pro 模拟器完成构建、安装和交互验证。复现安装可执行：
 
 ```sh
 ./scripts/run.sh /path/to/Moshu.app
@@ -33,12 +33,14 @@
 
 - 单词：到期优先队列、SM-2、四类测验、错题换型重试、竖滑卡片、收藏和移出、词音缓存与系统朗读。
 - 阅读：已学词选择、BYOK、OpenAI／Anthropic 兼容协议、译文与理解题、目标词详情、离线历史。
-- 图表：今日进度、掌握分布、14 天趋势、90 天热力图、连续学习天数。
+- 图表：今日进度、掌握分布、14 天趋势、90 天热力图、学习节奏。
 - 词书：43 本随包词书、搜索筛选、切书即学；保留原始 wordId 和旧版复习归属规则。
-- 设置：学习偏好、用户自备 AI、安全密钥存储、旧文件导入、备份和清理。
+- 设置：学习偏好、用户自备 AI、安全密钥存储、原版分组、单独 AI 配置页和学习数据清理。
+
+界面与原版的逐页对应见 [REPLICA.md](REPLICA.md)。
 
 原生数据是原子提交的单个 JSON。迁移方式和旧格式行为见 [MIGRATION.md](MIGRATION.md)，验证范围与未覆盖环境见 [VALIDATION.md](VALIDATION.md)。
 
-AI 地址与模型保存在普通配置，API Key 仅存在本 App 的系统钥匙串，按服务地址隔离。Key 不进入导出、词库、日志或源码；设置页面只从钥匙串属性读取掩码。旧 App 的钥匙串不自动读取，换容器后需要重新填写。远端 AI 只允许 HTTPS，本机 Ollama 允许 loopback HTTP。仅点击生成或测试连接时请求 AI；发音会请求有道词音并缓存在本地，失败可使用 iOS 系统朗读。
+AI 地址与模型保存在普通配置，API Key 仅存在本 App 的系统钥匙串，按服务地址隔离。Key 不进入导出、词库、日志或源码；设置页面只从钥匙串属性读取掩码。旧 App 的钥匙串不自动读取，换容器后需要重新填写。远端 AI 只允许 HTTPS，本机 Ollama 允许 loopback HTTP。仅点击生成或“验证并保存”时请求 AI；发音会请求有道词音并缓存在本地，失败自动回退 iOS 系统朗读。
 
 词库来源为 [Qwerty Learner](https://github.com/RealKai42/qwerty-learner) 与 [墨书](https://github.com/gofenix/codeword) 当前的合并版数据，保留 wordId 和目录顺序；许可与来源见 `Core/Sources/MoshuCore/Resources`。原生实现按 GPL-3.0-or-later 提供。

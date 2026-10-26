@@ -20,6 +20,7 @@ final class AppModel {
     let disk: DiskStore
     let audio: AudioService
     let readerClient: ReadingClient
+    @ObservationIgnored private var readingWordCache: [String: [String: Word]] = [:]
     private let audioEnabled: Bool
 
     init(directory: URL? = nil, audioEnabled: Bool = true, readerClient: ReadingClient = ReadingClient()) {
@@ -31,6 +32,19 @@ final class AppModel {
         audio = AudioService(directory: root.appendingPathComponent("tts_cache", isDirectory: true))
         do {
             state = try disk.load()
+            let legacy = root.appendingPathComponent("LegacyImport", isDirectory: true)
+            let marker = root.appendingPathComponent(".legacy-import-completed")
+            if FileManager.default.fileExists(atPath: legacy.path), !FileManager.default.fileExists(atPath: marker.path) {
+                do {
+                    let plan = try disk.prepareLegacyImport(from: legacy)
+                    let merged = DiskStore.merge(state, with: plan.incoming)
+                    try disk.save(merged)
+                    state = merged
+                    try Data("1".utf8).write(to: marker, options: .atomic)
+                } catch {
+                    self.error = "旧版数据未导入，原文件和当前进度已保留。\(error.localizedDescription)"
+                }
+            }
             keyStored = Keychain.contains(for: state.ai.baseURL)
             keyMask = Keychain.mask(for: state.ai.baseURL)
         } catch is DecodingError {
@@ -66,6 +80,26 @@ final class AppModel {
     var due: [Word] { available.filter { Learning.vocabID(from: $0.id) == state.selectedVocabId && (state.reviews[$0.id]?.dueAt ?? .distantFuture) <= Date() } }
     var todayCount: Int { state.activity[Codec.dayKey(Date()), default: 0] }
     var aiConfigured: Bool { !state.ai.baseURL.isEmpty && !state.ai.model.isEmpty && (state.ai.isLocal || keyStored) }
+
+    func readingCandidates(limit: Int = 24, now: Date = Date()) -> [Word] {
+        let today = Calendar.current.startOfDay(for: now)
+        let entries = state.reviews.filter { !state.removed.contains($0.key) && $0.value.lastReviewedAt != nil }.sorted { a, b in
+            let ad = (a.value.dueAt ?? .distantFuture) <= now, bd = (b.value.dueAt ?? .distantFuture) <= now
+            if ad != bd { return ad }
+            if ad && a.value.dueAt != b.value.dueAt { return a.value.dueAt! < b.value.dueAt! }
+            let at = a.value.lastReviewedAt! >= today, bt = b.value.lastReviewedAt! >= today
+            if at != bt { return at }
+            if a.value.lastReviewedAt != b.value.lastReviewedAt { return a.value.lastReviewedAt! > b.value.lastReviewedAt! }
+            return a.key < b.key
+        }
+        return entries.prefix(limit).compactMap { entry in
+            let bookID = Learning.vocabID(from: entry.key)
+            if readingWordCache[bookID] == nil {
+                readingWordCache[bookID] = (try? Catalog.words(bookID)).map { Dictionary($0.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) } ?? [:]
+            }
+            return readingWordCache[bookID]?[entry.key]
+        }
+    }
 
     @discardableResult
     func commit(_ edit: (inout UserState) -> Void) -> Bool {
@@ -105,7 +139,7 @@ final class AppModel {
             if commit({
                 $0.reviews = [:]; $0.activity = [:]; $0.studyMinutes = [:]; $0.favorites = []; $0.removed = []
                 $0.openCounts = [:]; $0.articles = []
-            }) { dataGeneration += 1; notice = "学习数据已清理，清理前备份已保留。" }
+            }) { dataGeneration += 1; notice = "学习数据已清理" }
         } catch { self.error = "备份失败，未清理数据。" }
     }
 
@@ -114,7 +148,7 @@ final class AppModel {
         Task {
             do { try await audio.speak(word.word, accent: state.accent, system: system) }
             catch is CancellationError {}
-            catch { self.audioMessage = "词音暂不可用，可改用系统朗读；学习进度不受影响。" }
+            catch { try? await audio.speak(word.word, accent: state.accent, system: true) }
         }
     }
 }

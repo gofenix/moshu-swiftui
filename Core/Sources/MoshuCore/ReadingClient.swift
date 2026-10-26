@@ -71,9 +71,15 @@ public struct ReadingClient: Sendable {
     }
 
     public func verify(settings: AISettings, key: String) async throws {
-        var request = URLRequest(url: try Self.endpoint(settings.baseURL, path: Self.isAnthropic(settings.baseURL) ? "v1/models" : "models"))
-        request.timeoutInterval = 15
+        let anthropic = Self.isAnthropic(settings.baseURL)
+        let root = URLComponents(string: settings.baseURL)?.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).isEmpty == true
+        var request = URLRequest(url: try Self.endpoint(settings.baseURL, path: anthropic ? "v1/messages" : root ? "v1/chat/completions" : "chat/completions"))
+        request.httpMethod = "POST"; request.timeoutInterval = 15
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         headers(&request, base: settings.baseURL, key: key)
+        var body: [String: Any] = ["model": settings.model, "max_tokens": 4, "stream": false, "messages": [["role": "user", "content": "Reply OK"]]]
+        if anthropic { body["thinking"] = ["type": "disabled"] }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         _ = try await response(request)
     }
 

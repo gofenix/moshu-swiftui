@@ -1,19 +1,21 @@
 import SwiftUI
-import Charts
 import MoshuCore
 
 struct StatisticsView: View {
     @Environment(AppModel.self) private var model
-    @State private var metric = "答题次数"
-    @State private var selectedDay: Date?
-    @State private var detail: Word?
-    private let levels = ["熟悉", "认识", "模糊", "陌生", "待学习"]
-    private var days: [Date] { (-13...0).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: Date()) } }
-    private var heatDays: [Date] { (-89...0).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: Date()) } }
-    private var newToday: Int { model.state.reviews.values.filter { $0.firstReviewedAt.map { Calendar.current.isDateInToday($0) } == true && !model.state.removed.contains($0.wordId) }.count }
-    private var learnedByBook: [String: Int] {
-        Dictionary(grouping: model.state.reviews.values.filter { $0.lastReviewedAt != nil && !model.state.removed.contains($0.wordId) }, by: { Learning.vocabID(from: $0.wordId) }).mapValues(\.count)
-    }
+    @State private var minutes = false
+    @State private var selectedDay = 13
+    private var days: [Date] { (-13...0).map { Calendar.current.date(byAdding: .day, value: $0, to: Date())! } }
+    private var reviews: [Review] { model.state.reviews.values.filter { $0.lastReviewedAt != nil && !model.state.removed.contains($0.wordId) } }
+    private var current: [Review] { reviews.filter { Learning.vocabID(from: $0.wordId) == model.state.selectedVocabId } }
+    private var total: Int { max(0, (model.book?.wordCount ?? 0) - model.state.removed.filter { Learning.vocabID(from: $0) == model.state.selectedVocabId }.count) }
+    private var mastered: Int { current.filter { ["熟悉", "认识"].contains($0.mastery) }.count }
+    private var learned: Int { current.filter { $0.repetitions > 0 }.count }
+    private var due: Int { reviews.filter { ($0.dueAt ?? .distantFuture) <= Date() }.count }
+    private var newToday: Int { reviews.filter { $0.firstReviewedAt.map { Calendar.current.isDateInToday($0) } == true }.count }
+    private var todayMinutes: Int { model.state.studyMinutes[Codec.dayKey(Date()), default: 0] }
+    private var distribution: [(String, Int, Color)] { [("稳固", mastered, Theme.familiar), ("学习中", max(0, learned - mastered), Theme.recognized), ("待巩固", max(0, current.count - learned), Theme.vague), ("未学习", max(0, total - current.count), Theme.mutedSurface)] }
+    private var values: [Int] { days.map { (minutes ? model.state.studyMinutes : model.state.activity)[Codec.dayKey($0), default: 0] } }
     private var streak: Int {
         var day = Calendar.current.startOfDay(for: Date()), count = 0
         if model.state.activity[Codec.dayKey(day), default: 0] == 0 { day = Calendar.current.date(byAdding: .day, value: -1, to: day)! }
@@ -21,89 +23,106 @@ struct StatisticsView: View {
         return count
     }
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+        TabPage(title: "图表") {
+            SectionLabel("学习统计")
+            today.padding(.top, 16)
+            mastery.padding(.top, 16)
+            trend.padding(.top, 16)
+            rhythm.padding(.top, 16)
+        }
+    }
+    private var today: some View {
+        Button { model.destination = .learn } label: {
+            PaperCard(padding: 16) {
                 HStack(spacing: 12) {
-                    metricCard("连续学习", "\(streak) 天", "flame")
-                    metricCard("累计学习", "\(model.state.studyMinutes.values.reduce(0, +)) 分", "timer")
+                    MIcon(name: "arrow_forward_rounded").foregroundStyle(Theme.onPrimaryContainer).frame(width: 44, height: 44).background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: reviews.isEmpty ? "从第一个词开始" : due > 0 ? "还有 \(due) 个词该复习了" : "记忆状态很好").font(.system(size: 16, weight: .semibold)).tracking(0.25).foregroundStyle(Theme.ink).frame(minHeight: 23, alignment: .leading)
+                        Text(verbatim: reviews.isEmpty ? "开始学习后，这里会记录你的掌握变化" : "今日新学 \(newToday) · 已学习 \(todayMinutes) 分钟" + (due > 0 ? " · 约 \(min(20, max(1, Int(ceil(Double(due) / 3))))) 分钟" : "")).font(.system(size: 12, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 17, alignment: .leading)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    MIcon(name: "chevron_right_rounded").foregroundStyle(Theme.primary)
                 }
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack { Text("今天").font(.headline); Spacer(); Button("去学习") { model.destination = .learn } }
-                    HStack {
-                        number("到期", model.due.count)
-                        number("首次学习", newToday)
-                        number("学习分钟", model.state.studyMinutes[Codec.dayKey(Date()), default: 0])
+            }
+        }.buttonStyle(ReplicaPressStyle())
+    }
+    private var mastery: some View {
+        PaperCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 0) {
+                Button { model.destination = .books } label: {
+                    HStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: "当前词书掌握").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink).frame(minHeight: 24, alignment: .leading)
+                            Text(verbatim: model.book?.name ?? "暂无词书").font(.system(size: 12, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 17, alignment: .leading)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 0) { Text(verbatim: String(format: "%.1f%%", Double(mastered) / Double(max(1, total)) * 100)).font(Theme.serif(34)).foregroundStyle(Theme.familiar).minimumScaleFactor(0.5).lineLimit(1)
+                        MIcon(name: "chevron_right_rounded").foregroundStyle(Theme.subtle); Spacer(minLength: 0) }.frame(maxWidth: .infinity, alignment: .leading)
                     }
-                }.paperCard()
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("近 14 天").font(.headline)
-                    Picker("趋势", selection: $metric) { Text("答题次数").tag("答题次数"); Text("学习分钟").tag("学习分钟") }.pickerStyle(.segmented)
-                    Chart(days, id: \.self) { day in
-                        BarMark(x: .value("日期", day, unit: .day), y: .value(metric, (metric == "答题次数" ? model.state.activity : model.state.studyMinutes)[Codec.dayKey(day), default: 0]))
-                            .foregroundStyle(Theme.accent.gradient).cornerRadius(3)
-                    }.chartXSelection(value: $selectedDay)
-                        .chartXAxis { AxisMarks(values: .stride(by: .day, count: 4)) { _ in AxisValueLabel(format: .dateTime.month().day()) } }
-                        .frame(height: 180)
-                    if let selectedDay { Text("\(Codec.dayKey(selectedDay))：\((metric == "答题次数" ? model.state.activity : model.state.studyMinutes)[Codec.dayKey(selectedDay), default: 0])").font(.caption).foregroundStyle(.secondary) }
-                }.paperCard()
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("近 90 天学习足迹").font(.headline)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 15), spacing: 4) {
-                        ForEach(heatDays, id: \.self) { day in
-                            RoundedRectangle(cornerRadius: 3).fill(model.state.activity[Codec.dayKey(day), default: 0] > 0 ? Theme.sage : Color.secondary.opacity(0.1)).frame(height: 16)
-                                .accessibilityLabel("\(Codec.dayKey(day))：\(model.state.activity[Codec.dayKey(day), default: 0]) 次")
+                }.buttonStyle(.plain)
+                GeometryReader { proxy in
+                    HStack(spacing: 0) { ForEach(distribution.indices, id: \.self) { i in distribution[i].2.frame(width: proxy.size.width * Double(distribution[i].1) / Double(max(1, total))) } }.frame(height: 0).clipped()
+                }.frame(height: 12).padding(.top, 16)
+                WordWrap(spacing: 12) {
+                    ForEach(distribution.indices, id: \.self) { i in HStack(spacing: 4) { Circle().fill(distribution[i].2).frame(width: 8, height: 8); Text(verbatim: "\(distribution[i].0) \(distribution[i].1)").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).frame(minHeight: 16) } }
+                }.padding(.top, 12)
+            }
+        }
+    }
+    private var trend: some View {
+        PaperCard(padding: 16) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text(verbatim: "近 14 天").font(.system(size: 17, weight: .bold)); Spacer()
+                    HStack(spacing: 0) {
+                        ForEach([false, true], id: \.self) { value in
+                            Button { minutes = value } label: { Text(verbatim: value ? "时长" : "答题数").font(.system(size: 11, weight: .semibold)).foregroundStyle(minutes == value ? Theme.ink : Theme.muted).frame(maxWidth: .infinity).padding(.vertical, 6).background(minutes == value ? Theme.surface : .clear, in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain)
                         }
-                    }
-                }.paperCard()
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(model.book?.name ?? "暂无词书").font(.headline)
-                    Chart(levels, id: \.self) { level in
-                        SectorMark(angle: .value("词数", count(level)), innerRadius: .ratio(0.65), angularInset: 2).foregroundStyle(by: .value("掌握程度", level))
-                    }.chartForegroundStyleScale(domain: levels, range: [Theme.sage, Color.green, .orange, .red, .gray.opacity(0.3)]).frame(height: 200)
-                    HStack {
-                        number("稳固", count("熟悉") + count("认识"))
-                        number("学习中", count("模糊") + count("陌生"))
-                        number("待巩固", count("陌生"))
-                    }
-                    ForEach(levels, id: \.self) { level in
-                        NavigationLink { MasteryWords(level: level) } label: {
-                            HStack { Text(level).foregroundStyle(.primary); Spacer(); Text("\(count(level))"); Image(systemName: "chevron.right").font(.caption) }.padding(.vertical, 6)
+                    }.padding(4).frame(width: 132, height: 40).background(Theme.mutedSurface, in: RoundedRectangle(cornerRadius: 12))
+                }
+                HStack {
+                    Button { selectedDay = max(0, selectedDay - 1) } label: { MIcon(name: "chevron_left_rounded").frame(width: 48, height: 48) }.disabled(selectedDay == 0).accessibilityLabel("前一天")
+                    let c = Calendar.current.dateComponents([.month, .day], from: days[selectedDay])
+                    Text(verbatim: "\(c.month!)月\(c.day!)日 · \(values[selectedDay]) \(minutes ? "分钟" : "次")").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
+                    Button { selectedDay = min(13, selectedDay + 1) } label: { MIcon(name: "chevron_right_rounded").frame(width: 48, height: 48) }.disabled(selectedDay == 13).accessibilityLabel("后一天")
+                }.foregroundStyle(Theme.muted).padding(.top, 4)
+                GeometryReader { proxy in
+                    HStack(alignment: .bottom, spacing: 0) {
+                        ForEach(values.indices, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 6).fill(i == selectedDay ? Theme.primary : Theme.sage.opacity(0.28))
+                                .frame(height: values[i] == 0 ? 5 : 14 + CGFloat(values[i]) / CGFloat(max(1, values.max() ?? 1)) * 100).padding(.horizontal, 2)
                         }
-                    }
-                }.paperCard()
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("各词书进度").font(.headline)
-                    ForEach(model.books.filter { learnedByBook[$0.id, default: 0] > 0 }) { book in
-                        Button { model.select(book) } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack { Text(book.name).foregroundStyle(.primary); Spacer(); Text("\(learnedByBook[book.id, default: 0]) / \(book.wordCount)").font(.caption).foregroundStyle(.secondary) }
-                                ProgressView(value: Double(learnedByBook[book.id, default: 0]), total: Double(max(1, book.wordCount)))
+                    }.frame(height: 128, alignment: .bottom).contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { value in selectedDay = min(13, max(0, Int(value.location.x / proxy.size.width * 14))) })
+                }.frame(height: 128).padding(.top, 8)
+            }
+        }
+    }
+    private var rhythm: some View {
+        let now = Date(), cal = Calendar.current
+        let today = cal.startOfDay(for: now), weekday = (cal.component(.weekday, from: now) + 5) % 7
+        let start = cal.date(byAdding: .day, value: -weekday - 84, to: today)!
+        return PaperCard(padding: 16) {
+            VStack(alignment: .leading, spacing: 0) {
+                WordWrap(spacing: 12) {
+                    Text(verbatim: "90 天学习节奏").font(.system(size: 17, weight: .bold))
+                    Text(verbatim: "\(cal.component(.month, from: now))月\(cal.component(.day, from: now))日止 · " + (streak > 0 ? "连续 \(streak) 天" : "今天开始也不晚")).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                }
+                GeometryReader { proxy in
+                    let size = max(1, (proxy.size.width - 48) / 13)
+                    HStack(spacing: 4) {
+                        ForEach(0..<13) { col in
+                            VStack(spacing: 4) {
+                                ForEach(0..<7) { row in
+                                    let date = cal.date(byAdding: .day, value: col * 7 + row, to: start)!
+                                    let active = model.state.activity[Codec.dayKey(date), default: 0] > 0
+                                    RoundedRectangle(cornerRadius: 3).fill(date > today ? .clear : active ? Theme.sage.opacity(0.86) : Theme.mutedSurface).frame(width: size, height: size)
+                                        .accessibilityLabel("\(cal.component(.month, from: date))月\(cal.component(.day, from: date))日，\(active ? "已学习" : "无学习记录")").accessibilityHidden(date > today)
+                                }
                             }
                         }
                     }
-                    if learnedByBook.isEmpty { Text("尚无学习记录").font(.caption).foregroundStyle(.secondary) }
-                }.paperCard()
-            }.padding(20)
-        }.background(Theme.paper).navigationTitle("图表")
-    }
-    private func count(_ level: String) -> Int { model.available.filter { (model.state.reviews[$0.id]?.mastery ?? "待学习") == level }.count }
-    private func metricCard(_ label: String, _ value: String, _ icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) { Label(label, systemImage: icon).font(.caption).foregroundStyle(.secondary); Text(value).font(.title2.bold()).monospacedDigit() }.paperCard()
-    }
-    private func number(_ label: String, _ count: Int) -> some View {
-        VStack(spacing: 8) { Text("\(count)").font(.title2.bold()).monospacedDigit(); Text(label).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity)
-    }
-}
-
-struct MasteryWords: View {
-    @Environment(AppModel.self) private var model
-    let level: String
-    @State private var detail: Word?
-    var body: some View {
-        List(model.available.filter { (model.state.reviews[$0.id]?.mastery ?? "待学习") == level }) { word in
-            Button { detail = word } label: {
-                VStack(alignment: .leading, spacing: 6) { Text(word.word).font(.headline).foregroundStyle(.primary); Text(word.translation).font(.caption).foregroundStyle(.secondary) }
+                }.frame(height: 7 * ((UIScreen.main.bounds.width - 48 - 32 - 48) / 13) + 24).padding(.top, 16)
+                Text(verbatim: "每列一周 · 周一在上，周日在下").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 8)
             }
-        }.paperScreen().navigationTitle(level).sheet(item: $detail) { WordDetail(word: $0) }
+        }
     }
 }

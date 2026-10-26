@@ -15,6 +15,10 @@ private final class MockProtocol: URLProtocol, @unchecked Sendable {
         } else { #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fake-test-key") }
         var status = 200
         var body = "{\"data\":[]}"
+        if host == "verify.test" {
+            #expect(request.httpMethod == "POST")
+            #expect(request.url!.path == "/v1/chat/completions")
+        }
         if host == "failed.test" { status = 401; body = "server must not echo fake-test-key" }
         else if request.url!.path.hasSuffix("chat/completions") || anthropic {
             #expect(request.httpMethod == "POST")
@@ -46,7 +50,7 @@ struct ReadingTransportTests {
 
     @Test func generationAndConnectionUseMockOnly() async throws {
         let client = client()
-        try await client.verify(settings: config("ok.test"), key: "fake-test-key")
+        try await client.verify(settings: config("verify.test"), key: "fake-test-key")
         let generated = try await client.generate(settings: config("ok.test"), key: "fake-test-key", words: words, theme: "fruit")
         #expect(generated.title == "Story" && generated.questions.count == 3)
     }

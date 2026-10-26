@@ -3,177 +3,311 @@ import MoshuCore
 
 struct ReadingView: View {
     @Environment(AppModel.self) private var model
-    @State private var selected: Set<String> = []
+    @Environment(AppNavigation.self) private var navigation
+    @State private var rotation = 0
+    private var candidates: [Word] { model.readingCandidates() }
+    private var preview: [Word] { selectReadingWords(candidates, reviews: model.state.reviews, rotation: rotation) }
+    var body: some View {
+        TabPage(title: "阅读") {
+            if !model.aiConfigured {
+                PaperCard {
+                    VStack(alignment: .leading, spacing: 0) {
+                        MIcon(name: "key_rounded", size: 28).foregroundStyle(Theme.primary)
+                        Text(verbatim: "连接你自己的 AI").font(.system(size: 17, weight: .bold)).tracking(0.25).frame(minHeight: 24).padding(.top, 16)
+                        Text(verbatim: "API Key 只保存在此设备。生成时，目标词和文章请求会发送给你选择的模型服务商，相关费用由服务商收取。").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).tracking(0.25).lineSpacing(7).padding(.top, 8)
+                        PrimaryButton(title: "配置 AI 阅读", icon: "settings_outlined") { navigation.path.append(.aiSettings) }.padding(.top, 20)
+                    }
+                }
+            } else {
+                PaperCard(padding: 16) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 8) { Text(verbatim: "今日阅读").font(.system(size: 17, weight: .bold)); Text(verbatim: "把今天的词放进一篇值得读完的文章").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted) }.frame(maxWidth: .infinity, alignment: .leading)
+                            Button { rotation += 1; if Set(preview.map(\.id)) == Set(selectReadingWords(candidates, reviews: model.state.reviews, rotation: max(0, rotation - 1)).map(\.id)) { model.notice = "已经是当前最适合复现的词" } } label: { MIcon(name: "refresh_rounded", size: 22).frame(width: 44, height: 44).foregroundStyle(Theme.primary) }.accessibilityLabel("换一批目标词")
+                        }
+                        Text(verbatim: candidates.isEmpty ? "先学习至少 3 个词，再把它们放进语境" : candidates.count < 3 ? "还差 \(3 - candidates.count) 个词即可生成今日阅读" : "优先复现到期词和最近学过的词").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 12)
+                        if !preview.isEmpty { WordWrap(spacing: 6) { ForEach(preview.prefix(5)) { SoftTag(text: $0.word) }; if preview.count > 5 { SoftTag(text: "+\(preview.count - 5)") } }.padding(.top, 12) }
+                        PrimaryButton(title: candidates.count < 3 ? "继续背词" : "选择目标词并生成", icon: "auto_stories_outlined", height: 46) {
+                            if candidates.count < 3 { model.destination = .learn }
+                            else { navigation.readingCandidates = candidates; navigation.readingRotation = rotation; navigation.readingSelection = Set(preview.map(\.id)); navigation.path.append(.composer) }
+                        }.padding(.top, 16)
+                    }.frame(minHeight: 158)
+                }
+                Text(verbatim: "阅读记录").font(.system(size: 17, weight: .bold)).padding(.top, 20)
+                if model.state.articles.isEmpty { EmptyHint(icon: "auto_stories_outlined", message: "生成第一篇文章，让今天的单词在语境里再出现一次。").padding(.top, 16) }
+                else {
+                    PaperCard(padding: 0) {
+                        VStack(spacing: 8) {
+                            ForEach(model.state.articles) { article in
+                                Button { navigation.showArticle(article) } label: {
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text(verbatim: articleTitle(article)).font(Theme.serif(20)).lineSpacing(5).lineLimit(2).foregroundStyle(Theme.ink)
+                                        Text(verbatim: article.articleText.replacingOccurrences(of: "\n", with: " ")).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).lineSpacing(5).lineLimit(3).padding(.top, 8)
+                                        WordWrap(spacing: 6) { ForEach(Array(article.wordPool.prefix(4).enumerated()), id: \.offset) { _, entry in SoftTag(text: entry["word"] ?? "", color: Theme.warning) } }.padding(.top, 12)
+                                        HStack { Text(verbatim: "\(Calendar.current.component(.month, from: article.createdAt))/\(Calendar.current.component(.day, from: article.createdAt)) · \(wordCount(article)) 词").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted); Spacer(); LevelBadge(level: article.level) }.padding(.top, 16)
+                                    }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                                }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("阅读 \(articleTitle(article))")
+                            }
+                        }
+                    }.padding(.top, 16)
+                }
+            }
+        }
+    }
+}
+
+private func articleTitle(_ article: Article) -> String {
+    let title = article.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !title.isEmpty { return title }
+    let firstLine = article.articleText.components(separatedBy: CharacterSet(charactersIn: "\n.!?")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? "Today in Code"
+    let words = firstLine.split(whereSeparator: { $0.isWhitespace }).prefix(7).joined(separator: " ")
+    return words.count > 52 ? String(words.prefix(51)) + "…" : words
+}
+private func wordCount(_ article: Article) -> Int { ((try? NSRegularExpression(pattern: "[A-Za-z]+(?:'[A-Za-z]+)?"))?.numberOfMatches(in: article.articleText, range: NSRange(article.articleText.startIndex..., in: article.articleText))) ?? 0 }
+struct LevelBadge: View {
+    let level: String
+    var body: some View { Text(verbatim: level.isEmpty ? "B1" : level).font(.system(size: 14, weight: .heavy)).foregroundStyle(.white).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 4).background(Theme.primary, in: Capsule()) }
+}
+
+struct ReadingComposerView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(AppNavigation.self) private var navigation
+    @State private var phase = 0
     @State private var article: Article?
-    @State private var generating = false
     @State private var request: Task<Void, Never>?
     @State private var requestID = UUID()
     @State private var message: String?
+    @State private var cancel = false
     @State private var rotation = 0
-    private var candidates: [Word] {
-        Array(model.learned.sorted {
-            let a = model.state.reviews[$0.id]!, b = model.state.reviews[$1.id]!
-            let ad = (a.dueAt ?? .distantFuture) <= Date(), bd = (b.dueAt ?? .distantFuture) <= Date()
-            if ad != bd { return ad }
-            return (a.lastReviewedAt ?? .distantPast) > (b.lastReviewedAt ?? .distantPast)
-        }.prefix(24))
-    }
+    private var selected: [Word] { navigation.readingCandidates.filter { navigation.readingSelection.contains($0.id) } }
+    private var available: [Word] { navigation.readingCandidates.filter { !navigation.readingSelection.contains($0.id) } }
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack { Text("用学过的词，读一篇故事").font(.headline); Spacer(); Text("\(selected.count)/10").font(.caption).foregroundStyle(.secondary) }
-                    if candidates.count < 3 {
-                        Text("先学习至少 3 个词，再来生成阅读。").foregroundStyle(.secondary).padding(.vertical)
-                        Button("去学习") { model.destination = .learn }.buttonStyle(.bordered)
-                    } else {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 120))], alignment: .leading, spacing: 10) {
-                            ForEach(candidates) { word in
-                                Button {
-                                    if selected.contains(word.id) { selected.remove(word.id) }
-                                    else if selected.count < 10 { selected.insert(word.id) }
-                                } label: {
-                                    HStack(spacing: 6) { Image(systemName: selected.contains(word.id) ? "checkmark.circle.fill" : "circle"); Text(word.word).lineLimit(1) }
-                                        .font(.subheadline).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(selected.contains(word.id) ? Theme.accent.opacity(0.12) : Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-                                }.buttonStyle(.plain).disabled(generating).accessibilityLabel("选择词：\(word.word)")
-                            }
+        VStack(spacing: 0) {
+            PageHeader(title: "生成阅读", leading: "close_rounded", leadingLabel: "关闭") { if phase == 1 { cancel = true } else { navigation.back() } }
+            if phase == 0 {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 8) { Text(verbatim: "选择目标词").font(.system(size: 34, weight: .bold)); Text(verbatim: "已选 \(selected.count) / 10 · 点按可移除").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted) }
+                            Spacer(minLength: 0)
+                            Button { refresh() } label: { HStack(spacing: 6) { MIcon(name: "refresh_rounded", size: 19); Text(verbatim: "换一批").font(.system(size: 14, weight: .medium)) }.foregroundStyle(Theme.primary).frame(minHeight: 44) }.buttonStyle(.plain)
                         }
-                        HStack {
-                            Button("换一批") { rotate() }.disabled(generating)
-                            Spacer()
-                            Button(generating ? "正在生成…" : "生成阅读", systemImage: "sparkles") { generate() }
-                                .buttonStyle(.borderedProminent).disabled(generating || selected.count < 3 || !model.aiConfigured)
-                                .accessibilityIdentifier("generate-reading")
-                        }.padding(.top, 8)
-                        if generating { HStack { ProgressView(); Button("取消") { cancel() } } }
-                    }
-                    if !model.aiConfigured {
-                        Button("先配置自己的 AI 服务") { model.destination = .settings }.font(.subheadline)
-                        Text("模型费用由服务商收取。").font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
-                }.paperCard()
-                HStack { Text("阅读书架").font(.title2.bold()); Spacer(); Text("\(model.state.articles.count)/20 篇").font(.caption).foregroundStyle(.secondary) }
-                if model.state.articles.isEmpty { ContentUnavailableView("还没有保存的阅读", systemImage: "doc.text", description: Text("生成的文章会自动保存，之后可以离线阅读。")) }
-                ForEach(model.state.articles) { item in
-                    Button { article = item } label: {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(item.title.isEmpty ? "单词短文" : item.title).font(.headline).foregroundStyle(.primary)
-                            Text(item.articleText).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-                            Text("\(item.vocabName) · \(item.createdAt.formatted(date: .abbreviated, time: .omitted))").font(.caption).foregroundStyle(.secondary)
-                        }.paperCard()
-                    }.buttonStyle(.plain)
+                        chips(selected, selected: true).padding(.top, 20)
+                        if !available.isEmpty { Text(verbatim: "可替换词").font(.system(size: 17, weight: .bold)).padding(.top, 32); Text(verbatim: "这些词都来自你已经学过的内容").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 8); chips(available, selected: false).padding(.top, 12) }
+                        if let message { Text(verbatim: message).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.danger).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Theme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 12)).padding(.top, 20) }
+                    }.padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 32)
                 }
-            }.padding(20)
-        }.background(Theme.paper).navigationTitle("阅读")
-        .onAppear { if selected.isEmpty { selected = Set(candidates.prefix(10).map(\.id)) } }
-        .onDisappear { cancel() }
-        .onChange(of: model.state.selectedVocabId) { cancel(); selected = Set(candidates.prefix(10).map(\.id)) }
-        .onChange(of: model.dataGeneration) { cancel(); selected = Set(candidates.prefix(10).map(\.id)) }
-        .sheet(item: $article) { ArticleReader(article: $0) }
+                FloatingBar { PrimaryButton(title: selected.count >= 3 ? "生成阅读 · \(selected.count) 词" : "至少选择 3 个词", icon: "auto_awesome_rounded", enabled: selected.count >= 3) { generate() } }
+            } else if phase == 1 { InkLightForge(words: selected) }
+            else if let article {
+                ScrollView {
+                    VStack(spacing: 24) {
+                        Button { startReading(article) } label: {
+                            PaperCard(padding: 24) {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    HStack { SectionLabel("书 成"); Spacer(); LevelBadge(level: article.level) }
+                                    Text(verbatim: articleTitle(article)).font(Theme.serif(28)).lineSpacing(6).foregroundStyle(Theme.ink).padding(.top, 20)
+                                    Text(verbatim: "AI 阅读 · \(wordCount(article)) 词").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 12)
+                                    WordWrap { ForEach(Array(article.wordPool.prefix(10).enumerated()), id: \.offset) { _, entry in SoftTag(text: entry["word"] ?? "") } }.padding(.top, 20)
+                                }
+                            }
+                        }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("开始阅读 \(articleTitle(article))")
+                        PrimaryButton(title: "开始阅读", icon: "auto_stories_rounded") { startReading(article) }
+                    }.padding(20).containerRelativeFrame(.vertical, alignment: .center)
+                }
+            }
+        }.background(Theme.canvas).onDisappear { request?.cancel() }
+            .alert("停止等待？", isPresented: $cancel) { Button("继续等待", role: .cancel) {}; Button("离开") { request?.cancel(); requestID = UUID(); navigation.back() } } message: { Text(verbatim: "离开后不会打开本次生成结果，服务商仍可能完成已经发出的请求。") }
     }
-    private func cancel() { request?.cancel(); requestID = UUID(); generating = false }
-    private func rotate() {
-        let due = candidates.filter { (model.state.reviews[$0.id]?.dueAt ?? .distantFuture) <= Date() }
-        let ids = Set(due.map(\.id)), rest = candidates.filter { !ids.contains($0.id) }
-        rotation += max(1, 10 - due.count)
-        let rotated = rest.isEmpty ? [] : Array(rest.dropFirst(rotation % rest.count) + rest.prefix(rotation % rest.count))
-        let next = Set((due + rotated).prefix(10).map(\.id))
-        if next == selected { message = "已经是当前最适合复现的词" } else { selected = next; message = nil }
+    private func chips(_ words: [Word], selected: Bool) -> some View {
+        WordWrap {
+            ForEach(words) { word in
+                Button {
+                    if selected { navigation.readingSelection.remove(word.id) }
+                    else if navigation.readingSelection.count < 10 { navigation.readingSelection.insert(word.id) }
+                } label: {
+                    HStack(spacing: 8) { MIcon(name: selected ? (model.due.contains(word) ? "schedule_rounded" : "check_rounded") : "add_rounded", size: 16); Text(verbatim: word.word).font(.system(size: 14, weight: .bold)) }.foregroundStyle(Theme.ink).padding(.horizontal, 12).padding(.vertical, 8).background(selected ? Theme.primarySoft : Theme.surface, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? Theme.primary.opacity(0.28) : Theme.divider, lineWidth: 0.8))
+                }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("\(selected ? "移除目标词" : "选择词")：\(word.word)")
+            }
+        }
+    }
+    private func refresh() {
+        let all = navigation.readingCandidates
+        guard !all.isEmpty else { return }; navigation.readingRotation += 1
+        let next = Set(selectReadingWords(all, reviews: model.state.reviews, rotation: navigation.readingRotation).map(\.id))
+        if next == navigation.readingSelection { model.notice = "已经是当前最适合复现的词" } else { navigation.readingSelection = next }
     }
     private func generate() {
-        guard !generating, let book = model.book else { return }
-        let words = candidates.filter { selected.contains($0.id) }, generation = model.dataGeneration, config = model.state.ai
-        let token = UUID(); requestID = token; generating = true; message = nil
+        guard let book = model.book, phase == 0 else { return }
+        let words = selected, config = model.state.ai, generation = model.dataGeneration, token = UUID()
+        requestID = token; phase = 1; message = nil
         request = Task { @MainActor in
-            defer { if requestID == token { generating = false } }
             do {
                 let key = model.keyStored ? try Keychain.load(for: config.baseURL) : ""
                 let result = try await model.readerClient.generate(settings: config, key: key, words: words, theme: book.name)
                 try Task.checkCancellation()
                 guard requestID == token, generation == model.dataGeneration, config == model.state.ai else { return }
                 let item = Article(title: result.title, text: result.article, translation: result.translation, book: book, words: words, questions: result.questions)
-                if model.commit({ $0.articles.insert(item, at: 0); $0.articles = Array($0.articles.prefix(20)) }) { article = item }
-            } catch is CancellationError {}
-            catch { if requestID == token { message = "生成失败。\(error.localizedDescription)" } }
+                if model.commit({ $0.articles.insert(item, at: 0); $0.articles = Array($0.articles.prefix(20)) }) { article = item; withAnimation(.easeOut(duration: 0.42)) { phase = 2 } }
+            } catch is CancellationError {} catch { if requestID == token { phase = 0; message = "生成失败，请稍后重试" } }
         }
+    }
+    private func startReading(_ article: Article) { navigation.article = article; navigation.path[navigation.path.count - 1] = .article }
+}
+
+struct InkLightForge: View {
+    let words: [Word]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var started = Date()
+    var body: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1 / 30)) { context in
+            let elapsed = context.date.timeIntervalSince(started), glow = reduceMotion ? 0.45 : (sin(elapsed * .pi / 2) + 1) / 2
+            VStack(spacing: 0) {
+                WordWrap(spacing: 12) { ForEach(words) { Text(verbatim: $0.word).font(Theme.serif(14)).foregroundStyle(Theme.primary) } }.padding(.bottom, 20)
+                VStack(spacing: 0) {
+                    Capsule().fill(Theme.bronze).frame(width: 34, height: 3); Spacer()
+                    VStack(spacing: 16) { ForEach(0..<5) { i in Rectangle().fill(Theme.primary.opacity(0.08 + Double(i) * 0.012)).frame(height: 1) } }; Spacer()
+                    MIcon(name: "auto_stories_outlined").foregroundStyle(Theme.primary.opacity(0.28))
+                }.padding(24).frame(width: 206, height: 244).background(Theme.card, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.primary.opacity(0.26 + glow * 0.32))).shadow(color: Theme.primary.opacity(0.14 + glow * 0.18), radius: 22 + glow * 18).scaleEffect(1 + glow * 0.008)
+                Text(verbatim: ["正在构思自然语境", "正在让目标词自然出现", "正在准备翻译和理解题"][Int(elapsed / 1.6) % 3]).font(.system(size: 17, weight: .bold)).padding(.top, 20)
+                Text(verbatim: "墨光正把这些词写进一篇值得读完的短文").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 8)
+                if reduceMotion { ProgressView().tint(Theme.primary).padding(.top, 20) }
+            }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { if !reduceMotion { EmberField(progress: elapsed.truncatingRemainder(dividingBy: 2.2) / 2.2) } }
+        }
+    }
+}
+
+private struct EmberField: View {
+    let progress: Double
+    private func random(_ seed: Int) -> Double { let x = sin(Double(seed) * 12.9898 + 78.233) * 43758.5453; return abs(x - floor(x)) }
+    var body: some View {
+        Canvas { context, size in
+            let center = CGPoint(x: size.width / 2, y: size.height * 0.43)
+            for i in 0..<28 {
+                let staggered = (progress + Double(i) / 28 * 0.82).truncatingRemainder(dividingBy: 1)
+                // Flutter's cubic-bezier(0.77, 0, 0.175, 1), inverted by bisection.
+                var lo = 0.0, hi = 1.0
+                for _ in 0..<18 { let m = (lo + hi) / 2; let x = 3 * (1-m) * (1-m) * m * 0.77 + 3 * (1-m) * m * m * 0.175 + m*m*m; if x < staggered { lo = m } else { hi = m } }
+                let m = (lo + hi) / 2, t = 3 * (1-m) * m * m + m*m*m
+                let along = 0.08 + random(i + 17) * 0.84
+                let start: CGPoint
+                switch i % 4 { case 0: start = CGPoint(x: size.width * along, y: -8); case 1: start = CGPoint(x: size.width + 8, y: size.height * along); case 2: start = CGPoint(x: size.width * along, y: size.height + 8); default: start = CGPoint(x: -8, y: size.height * along) }
+                let dx = center.x - start.x, dy = center.y - start.y, length = max(1, hypot(dx, dy)), bend = Double(i.isMultiple(of: 2) ? 1 : -1) * (18 + random(i + 81) * 46)
+                let control = CGPoint(x: (start.x + center.x) / 2 - dy / length * bend, y: (start.y + center.y) / 2 + dx / length * bend)
+                let point = CGPoint(x: (1-t)*(1-t)*start.x + 2*(1-t)*t*control.x + t*t*center.x, y: (1-t)*(1-t)*start.y + 2*(1-t)*t*control.y + t*t*center.y)
+                let radius = 1.2 + random(i + 143) * 2.1, opacity = 0.18 + sin(staggered * .pi) * 0.62
+                let core = CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
+                context.drawLayer { glow in glow.addFilter(.blur(radius: 7)); glow.fill(Path(ellipseIn: core.insetBy(dx: -radius * 2.2, dy: -radius * 2.2)), with: .color(Theme.color(0xD8C39E).opacity(opacity * 0.52))) }
+                context.fill(Path(ellipseIn: core), with: .color(Theme.color(0xA8966E).opacity(opacity)))
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
 struct ArticleReader: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
+    @Environment(AppNavigation.self) private var navigation
     let article: Article
     @State private var translation = false
     @State private var answers: [Int: Int] = [:]
     @State private var detail: Word?
-    private var highlighted: AttributedString {
-        var result = AttributedString(article.articleText)
-        for entry in article.wordPool {
-            guard let text = entry["word"], !text.isEmpty, let regex = try? NSRegularExpression(pattern: "(?i)(?<![A-Za-z])" + NSRegularExpression.escapedPattern(for: text) + "(?![A-Za-z])") else { continue }
-            let source = article.articleText
-            for match in regex.matches(in: source, range: NSRange(source.startIndex..., in: source)) {
-                guard let range = Range(match.range, in: source), let start = AttributedString.Index(range.lowerBound, within: result), let end = AttributedString.Index(range.upperBound, within: result) else { continue }
-                var c = URLComponents(); c.scheme = "moshu"; c.host = "word"; c.queryItems = [URLQueryItem(name: "id", value: entry["id"] ?? text)]
-                result[start..<end].link = c.url; result[start..<end].foregroundColor = Theme.accent
-            }
-        }
-        return result
-    }
+    @State private var wordList = false
+    @State private var definitionHeight: CGFloat = 200
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            PageHeader(title: "阅读", leading: "arrow_back_ios_new_rounded") { navigation.back() }
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    Text(article.title.isEmpty ? "单词短文" : article.title).font(.largeTitle.bold())
-                    Text("\(article.vocabName) · \(article.level)").font(.caption).foregroundStyle(.secondary)
-                    HStack {
-                        Button(translation ? "收起译文" : "中文翻译") { translation.toggle() }
-                        Spacer()
-                        Button("朗读", systemImage: "speaker.wave.2") { Task { try? await model.audio.speak(article.articleText, accent: "us", system: true) } }
-                        Button("停止") { model.audio.stop() }
-                    }.buttonStyle(.bordered).font(.subheadline)
-                    Text(highlighted).font(.system(size: 19)).lineSpacing(10).textSelection(.enabled)
-                        .environment(\.openURL, OpenURLAction { url in
-                            guard url.scheme == "moshu", let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value else { return .discarded }
-                            if let entry = article.wordPool.first(where: { ($0["id"] ?? $0["word"]) == id }) { show(entry) }
-                            return .handled
-                        })
-                    if translation { Text(article.translationText.isEmpty ? "这篇历史文章没有保存译文" : article.translationText).lineSpacing(6).paperCard() }
-                    Text("目标词").font(.headline)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(verbatim: articleTitle(article)).font(.system(size: 30, weight: .bold)).lineSpacing(3)
+                    HStack(spacing: 12) { LevelBadge(level: article.level); Text(verbatim: "AI 阅读 · \(wordCount(article)) 词").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.muted) }.padding(.top, 16)
+                    ArticleBodyView(text: article.articleText, pool: article.wordPool, onWord: show).padding(.top, 24)
+                    if translation { Text(verbatim: article.translationText.isEmpty ? "这篇历史文章没有保存译文。重新生成文章后可使用逐篇译文。" : article.translationText).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.muted).lineSpacing(12).padding(.top, 20) }
+                    if !(article.questions ?? []).isEmpty { comprehension.padding(.top, 24) }
+                }.padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 40)
+            }
+            FloatingBar {
+                HStack(spacing: 0) {
+                    readerAction("volume_up_outlined", "朗读", Theme.primary) { Task { try? await model.audio.speak(article.articleText, accent: "us", system: true) } }
+                    readerAction("article_outlined", "生词表", Theme.sage) { wordList = true }
+                    readerAction(translation ? "visibility_off_outlined" : "visibility_outlined", "翻译", translation ? Theme.primary : Theme.muted) { translation.toggle() }
+                }
+            }
+        }.background(Theme.canvas).onDisappear { model.audio.stop() }
+            .sheet(item: $detail) { WordDefinitionSheet(word: $0).fixedSize(horizontal: false, vertical: true).background(GeometryReader { Color.clear.preference(key: DefinitionHeight.self, value: $0.size.height) }).onPreferenceChange(DefinitionHeight.self) { definitionHeight = $0 }.presentationDetents([.height(definitionHeight)]).presentationDragIndicator(.visible).presentationBackground(Theme.surface).presentationCornerRadius(16) }
+            .sheet(isPresented: $wordList) { wordsSheet.presentationDetents([.fraction(0.68)]).presentationDragIndicator(.visible).presentationBackground(Theme.surface).presentationCornerRadius(16) }
+    }
+    private func readerAction(_ icon: String, _ text: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { VStack(spacing: 4) { MIcon(name: icon, size: 23).foregroundStyle(color); Text(verbatim: text).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.ink) }.frame(maxWidth: .infinity, minHeight: 58) }.buttonStyle(ReplicaPressStyle())
+    }
+    private var wordsSheet: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: "本篇生词").font(.system(size: 17, weight: .bold)).padding(.top, 28)
+            ScrollView {
+                VStack(spacing: 0) {
                     ForEach(Array(article.wordPool.enumerated()), id: \.offset) { _, entry in
-                        Button { show(entry) } label: {
-                            VStack(alignment: .leading, spacing: 6) { Text(entry["word"] ?? "").bold(); Text(entry["translation"] ?? "").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading)
-                        }.accessibilityLabel("查看释义：\(entry["word"] ?? "")")
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) { Text(verbatim: entry["word"] ?? "").font(Theme.serif(19)); Text(verbatim: entry["translation"] ?? "").font(.system(size: 14)).foregroundStyle(Theme.muted).lineLimit(2) }.frame(maxWidth: .infinity, alignment: .leading)
+                            Button { if let word = resolve(entry) { model.speak(word) } } label: { MIcon(name: "volume_up_outlined").foregroundStyle(Theme.primary).frame(width: 44, height: 44) }.accessibilityLabel("播放发音")
+                        }.padding(.vertical, 12)
                     }
-                    Divider()
-                    Text("理解练习").font(.title2.bold())
-                    ForEach(Array((article.questions ?? []).enumerated()), id: \.offset) { i, q in
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("\(i + 1). \(q.q)").font(.headline)
-                            ForEach(Array(q.options.enumerated()), id: \.offset) { j, option in
-                                Button { if answers[i] == nil { answers[i] = j } } label: {
-                                    HStack {
-                                        Text(option).foregroundStyle(.primary); Spacer()
-                                        if answers[i] != nil, j == q.correct { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
-                                        else if answers[i] == j { Image(systemName: "xmark.circle.fill").foregroundStyle(.red) }
-                                    }.padding(14).background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
-                                }.buttonStyle(.plain)
-                            }
-                            if let answer = answers[i] { Text(answer == q.correct ? "回答正确" : "正确答案：\(q.options[q.correct])").font(.caption).foregroundStyle(answer == q.correct ? .green : .orange) }
+                }
+            }
+        }.padding(.horizontal, 20).padding(.bottom, 20)
+    }
+    private var comprehension: some View {
+        let questions = article.questions ?? []
+        let correct = answers.filter { questions.indices.contains($0.key) && questions[$0.key].correct == $0.value }.count
+        return PaperCard {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 6) { MIcon(name: "quiz_outlined", size: 18).foregroundStyle(Theme.primary); Text(verbatim: "阅读理解").font(.system(size: 17, weight: .bold)); Spacer(); if answers.count == questions.count { Text(verbatim: "\(correct) / \(questions.count)").font(.system(size: 13, weight: .bold)).foregroundStyle(correct == questions.count ? Theme.primary : Theme.warning) } }
+                ForEach(Array(questions.enumerated()), id: \.offset) { i, q in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: "\(i + 1). \(q.q)").font(.system(size: 14, weight: .semibold)).padding(.bottom, 2)
+                        ForEach(Array(q.options.enumerated()), id: \.offset) { j, option in
+                            let chosen = answers[i] == j, revealed = answers[i] != nil
+                            Button { if answers[i] == nil { answers[i] = j } } label: {
+                                HStack {
+                                    Text(verbatim: option).font(.system(size: 13, weight: .medium)); Spacer(minLength: 0)
+                                    if chosen { MIcon(name: j == q.correct ? "check_circle_rounded" : "cancel_rounded", size: 16) }
+                                }.foregroundStyle(chosen && j != q.correct ? Theme.danger : Theme.ink).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 44).background(chosen ? (j == q.correct ? Theme.primarySoft : Theme.danger.opacity(0.08)) : revealed && j == q.correct ? Theme.primarySoft.opacity(0.3) : Theme.surface, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(chosen ? j == q.correct ? Theme.primary : Theme.danger : Theme.subtle.opacity(0.2), lineWidth: 0.8))
+                            }.buttonStyle(.plain).accessibilityIdentifier("reading-answer-\(i)-\(j)")
                         }
                     }
-                    if !answers.isEmpty { Button("重新练习") { answers = [:] } }
-                    Text("内容由你选择的 AI 服务生成。").font(.caption).foregroundStyle(.secondary)
-                }.padding(20)
-            }.background(Theme.paper).navigationTitle("阅读").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-                .sheet(item: $detail) { WordDetail(word: $0) }
-                .onDisappear { model.audio.stop() }
+                }
+            }
         }
     }
-    private func show(_ entry: [String: String]) {
-        let id = entry["id"] ?? entry["word"] ?? ""
-        detail = model.words.first { $0.id == id } ?? Word(id: id, word: entry["word"] ?? "", translation: entry["translation"] ?? "", domain: article.vocabId)
+    private func resolve(_ entry: [String: String]) -> Word? { let id = entry["id"] ?? entry["word"] ?? ""; return model.words.first { $0.id == id } ?? Word(id: id, word: entry["word"] ?? "", translation: entry["translation"] ?? "", domain: article.vocabId) }
+    private func show(_ entry: [String: String]) { detail = resolve(entry) }
+}
+
+struct WordDefinitionSheet: View {
+    @Environment(AppModel.self) private var model
+    let word: Word
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .bottom, spacing: 12) { Text(verbatim: word.word).font(Theme.serif(28)).frame(maxWidth: .infinity, alignment: .leading); Button { model.speak(word) } label: { MIcon(name: "volume_up_outlined", size: 22).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }.accessibilityLabel("播放发音") }
+            if !word.phonetic.isEmpty { Text(verbatim: word.phonetic).font(.system(size: 15)).foregroundStyle(Theme.muted).padding(.top, 6) }
+            Text(verbatim: word.translation.isEmpty ? "暂无释义" : word.translation).font(.system(size: word.translation.isEmpty ? 14 : 17, weight: word.translation.isEmpty ? .medium : .bold)).foregroundStyle(word.translation.isEmpty ? Theme.muted : Theme.ink).lineSpacing(7).padding(.top, 12)
+            Color.clear.frame(height: 12)
+        }.padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 20)
     }
+}
+
+func selectReadingWords(_ candidates: [Word], reviews: [String: Review], rotation: Int = 0, now: Date = Date()) -> [Word] {
+    guard !candidates.isEmpty else { return [] }
+    let due = candidates.filter { (reviews[$0.id]?.dueAt ?? .distantFuture) <= now }
+    let fillers = candidates.filter { (reviews[$0.id]?.dueAt ?? .distantFuture) > now }
+    let count = min(candidates.count, min(10, max(6, due.count)))
+    if candidates.count <= count { return candidates }
+    var chosen = Array(due.prefix(count))
+    guard chosen.count < count, !fillers.isEmpty else { return chosen }
+    for i in 0..<fillers.count where chosen.count < count { chosen.append(fillers[(rotation + i) % fillers.count]) }
+    return chosen
+}
+
+private struct DefinitionHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 200
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
