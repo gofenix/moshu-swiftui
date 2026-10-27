@@ -88,10 +88,13 @@ struct SessionView: View {
                                         Spacer(minLength: 0)
                                         if selected == i && i == q.correctIndex { MIcon(name: "check_circle_rounded", size: 20).foregroundStyle(Theme.success) }
                                     }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64)
-                                        .background { ZStack { Theme.card; if selected == i { i == q.correctIndex ? Theme.sageSoft : Theme.danger.opacity(0.08) } } }
-                                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected == i ? optionColor(i, q) : Theme.subtle.opacity(0.15), lineWidth: 0.8))
-                                        .shadow(color: Theme.color(0x0F0D09).opacity(0.045), radius: 7, x: 0, y: 4)
+                                        .background {
+                                            ZStack {
+                                                PaperSurface(cornerRadius: 14)
+                                                if selected == i { RoundedRectangle(cornerRadius: 14).fill(i == q.correctIndex ? Theme.sageSoft : Theme.danger.opacity(0.08)) }
+                                            }
+                                        }
+                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected == i ? optionColor(i, q) : .clear, lineWidth: 0.8))
                                         .opacity(selected != nil && selected != i ? 0.45 : 1)
                                 }.buttonStyle(ReplicaPressStyle()).disabled(selected != nil).accessibilityIdentifier("answer-\(i)")
                             }

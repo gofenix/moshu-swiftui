@@ -41,7 +41,19 @@ enum Theme {
     }
 }
 
-// One static backdrop per navigation level; content surfaces remain opaque.
+// The same static fibers are visible on the backdrop and the frosted paper.
+// Keep this deterministic: no animated/procedural grain or per-frame random work.
+struct PaperFibers: View {
+    var opacity: Double = 0.64
+    var body: some View {
+        Image("PaperGrain").resizable(resizingMode: .tile)
+            .saturation(0).colorMultiply(Color(white: 0.5)).contrast(2.2).brightness(0.5)
+            .blendMode(.multiply).opacity(opacity)
+            .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+// One static backdrop per navigation level; the lower landscape stays fixed.
 struct PaperBackdrop: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -50,11 +62,11 @@ struct PaperBackdrop: View {
             ZStack(alignment: .bottom) {
                 Theme.canvas
                 if contrast != .increased {
-                    Image("PaperGrain").resizable(resizingMode: .tile)
-                        .blendMode(.multiply).opacity(scheme == .dark ? 0.035 : 0.28).accessibilityHidden(true)
-                    Image("InkMountains").resizable().scaledToFit()
-                        .frame(width: geometry.size.width)
-                        .opacity(scheme == .dark ? 0.06 : 0.5).padding(.bottom, 64).accessibilityHidden(true)
+                    PaperFibers(opacity: scheme == .dark ? 0.14 : 0.7)
+                    Image("InkMountains").resizable()
+                        .frame(width: geometry.size.width, height: min(geometry.size.height * 0.34, geometry.size.width * 0.72))
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.22), .init(color: .white, location: 1)], startPoint: .top, endPoint: .bottom))
+                        .opacity(scheme == .dark ? 0.12 : 0.76).padding(.bottom, 50).accessibilityHidden(true)
                 }
             }.frame(width: geometry.size.width, height: geometry.size.height)
         }.allowsHitTesting(false).accessibilityHidden(true)
@@ -64,11 +76,42 @@ struct PaperBackdrop: View {
 // The 80pt row excludes the home indicator. Only its background extends beneath it.
 struct BottomChrome<Content: View>: View {
     @ViewBuilder var content: Content
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         GeometryReader { geometry in
             content.padding(.bottom, geometry.safeAreaInsets.bottom)
                 .chromeSurface(in: Rectangle())
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Color.white.opacity(scheme == .dark ? 0.16 : 0.72)).frame(height: 0.75).allowsHitTesting(false)
+                }
         }.frame(height: 80)
+    }
+}
+
+// Content gets a quiet paper frost, not another Liquid Glass navigation layer.
+// All decorations are backgrounds so they cannot wash out text or capture taps.
+struct PaperSurface: View {
+    var cornerRadius: CGFloat = 16
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: cornerRadius) }
+    var body: some View {
+        Group {
+            if #available(iOS 26, *), !reduceTransparency, contrast != .increased {
+                ZStack {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Theme.card.opacity(scheme == .dark ? 0.68 : 0.5)
+                    PaperFibers(opacity: scheme == .dark ? 0.1 : 0.48)
+                    LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.025 : 0.13), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }.clipShape(shape)
+                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.15 : 0.9), .white.opacity(0.18), Theme.divider.opacity(0.36)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8))
+                    .shadow(color: Theme.color(0x584A36).opacity(scheme == .dark ? 0.08 : 0.065), radius: 12, x: 0, y: 6)
+            } else {
+                shape.fill(Theme.card)
+                    .overlay(shape.strokeBorder(contrast == .increased ? Theme.ink.opacity(0.55) : Theme.divider, lineWidth: 0.8))
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -116,9 +159,7 @@ struct PaperCard<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         content.padding(padding + 0.8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.divider.opacity(0.35), lineWidth: 0.5))
-            .shadow(color: Color(red: 15/255, green: 13/255, blue: 9/255).opacity(0.045), radius: 8, x: 0, y: 4)
+            .background { PaperSurface() }
     }
 }
 
@@ -175,13 +216,20 @@ struct GlassIconButton: View {
 
 struct PageHeader: View {
     let title: String
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     var leading: String? = nil
     var leadingLabel = "返回"
     var action: (() -> Void)? = nil
     var body: some View {
         GeometryReader { geometry in
             header.padding(.top, geometry.safeAreaInsets.top)
-                .background(Theme.surface)
+                .background {
+                    ZStack {
+                        Theme.surface
+                        if contrast != .increased { PaperFibers(opacity: scheme == .dark ? 0.14 : 0.7) }
+                    }
+                }
                 .offset(y: -geometry.safeAreaInsets.top)
         }.frame(height: 52)
     }

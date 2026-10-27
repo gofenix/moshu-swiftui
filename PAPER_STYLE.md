@@ -7,7 +7,7 @@
 - `PaperBackdrop`：导航层级共用宣纸底，底缘使用同一张静态淡山。没有滚动视差、逐帧模糊或动画背景；装饰不参与点击及辅助功能。增强对比度时隐藏纸纹与山景，包括词书封面装饰。
 - `BottomChrome`：五个入口各占等宽，内容高 80pt，64×32pt 平色块只位于图标后。背景在 iOS 26+ 使用单层系统 `glassEffect`，材质延伸至底部安全区；安全区不计入 80pt。根页面同属一个 `GlassEffectContainer`，不为选中项叠加玻璃。
 - `PageHeader`：52pt 内容高度，居中标题。主 Tab 根页不显示返回，已有子页面仍按现有路由返回。页头为纸色，玻璃限定于底栏和既有小控件。
-- `PaperCard` 与选项：不透明纸色、细边和轻阴影。山景不会从卡片内部透出。
+- `PaperCard` 与选项：本轮质感反馈后统一改为透纹磨砂纸面：标准 `.ultraThinMaterial` 上叠半透纸色、静态纤维和细高光边；未给内容卡片添加 Liquid Glass。iOS 17–25、减弱透明度及增强对比度时恢复不透明纸色。题目反馈色仍在纸面上显示。
 - iOS 17–25、减弱透明度及增强对比度时，玻璃回退为实色背景。最低部署版本仍为 iOS 17。
 
 ## 页面对应
@@ -21,9 +21,15 @@
 ## 资源
 
 - `InkMountains.imageset/ink-mountains.png`：新生成原创水墨资源，透明 PNG，1024×512；在资源流水线中由生成原图缩放。
-- `PaperGrain.imageset/paper-grain.png`：新生成宣纸纹理，256×256 静态平铺；低透明度混合在纸色上。
+- `PaperGrain.imageset/paper-grain.png`：同一张原创宣纸纹理的 768×768／3x 版本，保持 256pt 平铺尺寸；去除色偏并增强纤维对比，用于背景、页头与卡片，不生成逐帧随机噪点。
 - 中文宋体采用随包 Noto Serif SC 可变字体，避免系统缺少可用宋体而回退为黑体；字体文件约 25.1MB。英文学习单词继续用 Libre Baskerville。
 - Noto Serif SC 来源：[Google Fonts](https://github.com/google/fonts/tree/main/ofl/notoserifsc)，许可证随包保留为 `App/Fonts/NotoSerifSC_OFL.txt`（SIL OFL 1.1）。
 - 原生玻璃 API 参考：[Apple glassEffect 文档](https://developer.apple.com/documentation/swiftui/view/glasseffect(_:in:))。
 
 运行验证及边界记录在 `VALIDATION.md`。截图由模拟器运行结果生成，不把概念图当作运行验收。
+
+## 质感复验
+
+远山使用同一 1024×512 资源，显示范围扩展至底缘约三分之一高度；浅色不透明度从 0.50 调为 0.76，顶部保留渐变羽化。底栏仍是全宽单层系统玻璃与 64×32 平选中色块，仅补充顶缘细高光。页面结构、文案、路由及学习数据口径保持不变。
+
+之前「内容卡片完全不透明」是结构交付时的约束；本轮按用户质感反馈与协调评论更新为上述透纹磨砂纸面。旧概念图里已经否决的功能、计数、导航和双层底栏选中玻璃没有恢复。
