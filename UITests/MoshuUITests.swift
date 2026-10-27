@@ -20,6 +20,7 @@ import XCTest
     func testFiveTabsWrongAnswerAndRetainedQueue() {
         shot("01-单词")
         answerWrong()
+        XCTAssertFalse(app.descendants(matching: .any)["learning-meta-line"].exists)
         XCTAssertTrue(app.staticTexts["正确答案"].exists)
         tap("切换到卡片"); XCTAssertTrue(app.staticTexts["正确答案"].exists); tap("切换到选择题")
         tap("加入收藏"); XCTAssertTrue(app.buttons["已收藏"].exists)
@@ -70,10 +71,18 @@ import XCTest
     }
     func testListeningAndSpellingRecall() {
         app.terminate(); app.launchArguments.append("--all-question-types"); app.launch()
-        for _ in 0..<2 { app.buttons["answer-0"].tap(); if app.buttons["继续"].waitForExistence(timeout: 1) { tap("继续") } }
+        let meta = app.descendants(matching: .any)["learning-meta-line"].firstMatch
+        for next in [2, 3] {
+            app.buttons["answer-0"].tap()
+            if app.buttons["继续"].waitForExistence(timeout: 1) { tap("继续") }
+            let advanced = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "第 \(next) 张"), object: meta)
+            XCTAssertEqual(XCTWaiter.wait(for: [advanced], timeout: 5), .completed)
+        }
         XCTAssertTrue(app.staticTexts["点击播放发音"].waitForExistence(timeout: 5)); shot("08-听音")
         app.buttons["answer-0"].tap(); if app.buttons["继续"].waitForExistence(timeout: 1) { tap("继续") }
-        let field = app.textFields["spelling-answer"]; XCTAssertTrue(field.waitForExistence(timeout: 5)); field.tap(); field.typeText("  ABOUT  "); shot("09-拼写"); tap("确认")
+        let field = app.textFields["spelling-answer"]; XCTAssertTrue(field.waitForExistence(timeout: 5)); field.tap(); field.typeText("  ABOUT  ")
+        XCTAssertGreaterThan(meta.frame.minY, app.buttons["确认"].frame.maxY)
+        shot("09-拼写"); tap("确认")
         XCTAssertTrue(app.staticTexts["question-prompt"].waitForExistence(timeout: 5)); XCTAssertFalse(app.staticTexts["正确答案"].exists)
     }
     func testAISetupPresetsValidationAndDiscard() {
@@ -176,6 +185,40 @@ import XCTest
         XCTAssertGreaterThan(definition.frame.height, 30, "The complete definition needs multiple lines at the default phone width")
         XCTAssertLessThan(definition.frame.maxY, app.buttons["tab-单词"].frame.minY)
         shot("18-长释义完整换行")
+    }
+
+    func testMetaLineRemainsStableAndClearOfAnswers() {
+        let meta = app.descendants(matching: .any)["learning-meta-line"].firstMatch
+        XCTAssertTrue(meta.waitForExistence(timeout: 5))
+        XCTAssertEqual(meta.label, "掌握程度：新词")
+        XCTAssertEqual(meta.value as? String, "队列第 1 张，当前共 16 张")
+        let initialFrame = meta.frame
+        let started = Date()
+        for checkpoint in [0, 8, 18] {
+            let remaining = Double(checkpoint) - Date().timeIntervalSince(started)
+            if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
+            XCTAssertEqual(meta.label, "掌握程度：新词")
+            XCTAssertEqual(meta.value as? String, "队列第 1 张，当前共 16 张")
+            XCTAssertEqual(meta.frame, initialFrame)
+            XCTAssertLessThanOrEqual(meta.frame.maxY, app.buttons["tab-单词"].frame.minY)
+            XCTAssertGreaterThan(meta.frame.minY, app.buttons["answer-3"].frame.maxY)
+            shot("19-四选一页脚-\(checkpoint)秒")
+        }
+        tap("切换到卡片")
+        XCTAssertTrue(meta.isHittable)
+        XCTAssertEqual(meta.label, "掌握程度：新词")
+        XCTAssertEqual(meta.value as? String, "队列第 1 张，当前共 16 张")
+        XCTAssertEqual(meta.frame, initialFrame)
+        shot("20-卡片页脚")
+        app.swipeUp()
+        let advanced = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "第 2 张"), object: meta)
+        XCTAssertEqual(XCTWaiter.wait(for: [advanced], timeout: 5), .completed)
+        app.swipeDown()
+        // Existing backtracking inserts a retry at the current queue index.
+        // It revisits the word without rewinding the queue's numerical position.
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "ab"), object: app.staticTexts["question-prompt"])
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 5), .completed)
+        XCTAssertEqual(meta.value as? String, "队列第 2 张，当前共 17 张")
     }
 
 }

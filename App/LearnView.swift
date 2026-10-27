@@ -20,6 +20,7 @@ struct LearnView: View {
 struct SessionView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var metaClearance: CGFloat = 28
     @Bindable var session: LearningSession
     @State private var removing = false
     @State private var selected: Int?
@@ -37,7 +38,9 @@ struct SessionView: View {
                     model.commit { $0.preferences.learningMode = cards ? "quiz" : "swipe" }
                 }.padding(.trailing, 12).padding(.top, 8)
             } else { empty }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.padding(.bottom, session.current != nil && !session.wrong ? metaClearance : 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottom) { cardMeta }
             .onChange(of: model.state.preferences) { session.preferencesChanged() }
             .onChange(of: model.state.removed) { session.removedChanged() }
             .onChange(of: session.current?.id) { dragDy = 0; turningPage = false; selected = nil; typing = session.current?.kind == .spelling && !cards }
@@ -46,6 +49,12 @@ struct SessionView: View {
                 Button("取消", role: .cancel) {}
                 Button("移除", role: .destructive) { if let q = session.current { model.remove(q.word.id) } }
             } message: { Text(verbatim: "「\(session.current?.word.word ?? "")」将不再出现在学习队列中，可在设置中恢复。") }
+    }
+    @ViewBuilder private var cardMeta: some View {
+        if let q = session.current, !session.wrong {
+            CardMetaLine(label: model.state.reviews[q.word.id]?.mastery ?? "新词", position: session.index + 1, total: session.questions.count)
+                .allowsHitTesting(false)
+        }
     }
     private var empty: some View {
         VStack(spacing: 0) {
@@ -88,6 +97,7 @@ struct SessionView: View {
                                         Spacer(minLength: 0)
                                         if selected == i && i == q.correctIndex { MIcon(name: "check_circle_rounded", size: 20).foregroundStyle(Theme.success) }
                                     }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64)
+                                        .contentShape(RoundedRectangle(cornerRadius: 14))
                                         .background {
                                             ZStack {
                                                 PaperSurface(cornerRadius: 14)
@@ -208,9 +218,8 @@ struct SessionView: View {
                 VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: $0).font(.system(size: 18, weight: .bold)).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
                 example(word, top: 20)
             }.frame(maxWidth: .infinity)
-            Color.clear.flutterFlex(4)
-            MasteryFooter(label: model.state.reviews[word.id]?.mastery ?? "新词", animated: animated).id(word.id)
-            Color.clear.frame(height: 12)
+            Color.clear.flutterFlex(3)
+            Color.clear.frame(height: 6)
         }.padding(.horizontal, 24)
     }
     @ViewBuilder private func example(_ word: Word, top: CGFloat = 24) -> some View {
@@ -233,18 +242,35 @@ struct SessionView: View {
     private func submit(_ q: Question) { guard !session.typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }; typing = false; session.answer(Learning.typedCorrect(session.typed, word: q.word) ? (q.retry ? 3 : 4) : 0) }
 }
 
-private struct MasteryFooter: View {
+// 掌握程度是页脚的批注，不是卡片里的仪表：
+// 一行宋体小字（档位 · 第几 / 共几），没有进度条、没有三色灯、不做涨满动画。
+private struct CardMetaLine: View {
     let label: String
-    var animated = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var value: Double = 0
-    private var baseline: Double { ["新词": 0.15, "陌生": 0.2, "模糊": 0.4, "认识": 0.65, "熟悉": 0.85][label] ?? 0.15 }
-    private var color: Color { ["新词", "陌生"].contains(label) ? Theme.danger : label == "模糊" ? Theme.warning : Theme.success }
+    let position: Int
+    let total: Int
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var mastered: Bool { ["认识", "熟悉"].contains(label) }
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: label).font(.system(size: 11, weight: .semibold)).tracking(0.5).foregroundStyle(color)
-            GeometryReader { proxy in ZStack(alignment: .leading) { color.opacity(0.08); color.frame(width: proxy.size.width * (!animated || reduceMotion ? baseline : value)) } }.frame(height: 2)
-        }.accessibilityElement(children: .ignore).accessibilityLabel("掌握程度：\(label)")
-            .task { value = baseline; if animated && !reduceMotion { withAnimation(.linear(duration: 18)) { value = 1 } } }
+        HStack(spacing: 8) {
+            Text(verbatim: label)
+                .font(Theme.paperFont(11.5))
+                .tracking(1.8)
+                .foregroundStyle(contrast == .increased ? Theme.ink : mastered ? Theme.section.opacity(0.9) : Theme.muted)
+            Text(verbatim: "·").font(Theme.paperFont(11.5)).foregroundStyle(contrast == .increased ? Theme.ink : Theme.divider)
+            Text(verbatim: "\(position) / \(total)")
+                .font(Theme.paperFont(11.5))
+                .monospacedDigit()
+                .tracking(0.6)
+                .foregroundStyle(contrast == .increased ? Theme.ink : Theme.subtle)
+        }
+        .padding(.bottom, 10)
+        // Refresh the UIKit variable-font instance when Dynamic Type changes.
+        .id(dynamicTypeSize)
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("掌握程度：\(label)")
+        .accessibilityValue("队列第 \(position) 张，当前共 \(total) 张")
+        .accessibilityIdentifier("learning-meta-line")
     }
 }
