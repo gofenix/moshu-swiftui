@@ -1,9 +1,31 @@
 import Foundation
 import Testing
 import MoshuCore
+import UIKit
+import CoreText
 @testable import Moshu
 
 @MainActor struct AppFlowTests {
+    @Test func bundledPaperFontUsesRealVariationWeights() throws {
+        // Inspect the font CoreText actually resolves, not just our input descriptor.
+        let body = Theme.paperUIFont(17)
+        let emphasis = Theme.paperUIFont(17, weight: .medium)
+        let display = Theme.paperUIFont(28)
+        let axis = NSNumber(value: 0x77676874)
+        let bodyAxes = try #require(CTFontCopyVariation(body as CTFont) as? [NSNumber: NSNumber])
+        let emphasisAxes = try #require(CTFontCopyVariation(emphasis as CTFont) as? [NSNumber: NSNumber])
+        let displayAxes = try #require(CTFontCopyVariation(display as CTFont) as? [NSNumber: NSNumber])
+        #expect(body.fontName.contains("NotoSerifSC"))
+        #expect(bodyAxes[axis]?.doubleValue == 400)
+        #expect(emphasisAxes[axis]?.doubleValue == 500)
+        // CoreText omits an axis from the instance dictionary when it equals
+        // the font's default. Resolve that default from the bundled font itself.
+        let axes = try #require(CTFontCopyVariationAxes(display as CTFont) as? [[String: Any]])
+        let weightAxis = try #require(axes.first { ($0[kCTFontVariationAxisIdentifierKey as String] as? NSNumber) == axis })
+        let defaultWeight = try #require(weightAxis[kCTFontVariationAxisDefaultValueKey as String] as? NSNumber)
+        #expect((displayAxes[axis] ?? defaultWeight).doubleValue == 200)
+        #expect(CTFontGetGlyphCount(body as CTFont) > 20000)
+    }
     @Test func wrongRetryAndBackNeverDoubleCount() throws {
         let root = temporary(); defer { try? FileManager.default.removeItem(at: root) }
         let model = AppModel(directory: root, audioEnabled: false)

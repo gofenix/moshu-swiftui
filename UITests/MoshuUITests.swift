@@ -118,4 +118,64 @@ import XCTest
         XCTAssertTrue(app.buttons["阅读 离线阅读夹具"].waitForExistence(timeout: 5), "Cancel must preserve reading history")
     }
 
+    func testCategoriesAndSettingsRemainReachableAboveFooter() {
+        tab("词书")
+        let general = app.buttons["category-综合"]
+        XCTAssertTrue(general.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(general.frame.maxX, app.frame.maxX - 20, "Default-size categories must fit without cutting 综合")
+        general.tap()
+        XCTAssertTrue(general.isSelected)
+        shot("15-完整分类胶囊")
+        tab("设置")
+        app.swipeUp()
+        app.swipeUp()
+        let sources = app.buttons.containing(.staticText, identifier: "数据与开源来源").firstMatch
+        XCTAssertTrue(sources.isHittable)
+        XCTAssertLessThan(sources.frame.maxY, app.buttons["tab-设置"].frame.minY)
+        XCTAssertTrue(app.staticTexts["墨书 · 本地优先背单词"].isHittable)
+        shot("16-设置完整底部")
+    }
+
+    func testSystemReducedTransparencyFallback() {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.activate()
+        let reduced = settings.switches.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "降低透明度", "Reduce Transparency")).firstMatch
+        if !reduced.exists {
+            let accessibility = settings.buttons["com.apple.settings.accessibility"]
+            if accessibility.exists { accessibility.tap() }
+            let display = settings.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "显示与文字大小", "Display & Text Size")).firstMatch
+            if display.exists { display.tap() }
+        }
+        XCTAssertTrue(reduced.waitForExistence(timeout: 5))
+        guard reduced.exists else { return }
+        let original = reduced.value as? String
+        // Settings exposes the whole label row as the switch's AX frame.
+        // Its center is inert; target the control at the row's trailing edge.
+        if original != "1" { reduced.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
+        defer {
+            settings.activate()
+            if original != "1", reduced.value as? String == "1" { reduced.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() }
+            let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", original ?? "0"), object: reduced)
+            XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 5), .completed)
+            app.activate()
+        }
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: reduced)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+        app.activate()
+        XCTAssertTrue(app.buttons["answer-0"].waitForExistence(timeout: 5))
+        shot("17-系统降低透明度")
+    }
+
+    func testLongCardDefinitionWrapsWithoutTruncation() {
+        app.terminate()
+        app.launchArguments.append("--long-card")
+        app.launch()
+        XCTAssertTrue(app.staticTexts["aboveboard"].waitForExistence(timeout: 5))
+        let definition = app.staticTexts["adv. 光明正大地, 率直地 adj. 光明正大的, 率直的"]
+        XCTAssertTrue(definition.isHittable)
+        XCTAssertGreaterThan(definition.frame.height, 30, "The complete definition needs multiple lines at the default phone width")
+        XCTAssertLessThan(definition.frame.maxY, app.buttons["tab-单词"].frame.minY)
+        shot("18-长释义完整换行")
+    }
+
 }

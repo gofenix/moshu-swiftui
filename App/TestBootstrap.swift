@@ -17,6 +17,13 @@ import MoshuCore
                         s.preferences.spellingEnabled = true
                     }
                     for word in words { s.reviews[word.id] = Review(wordId: word.id).scheduled(quality: 4, now: Date()) }
+                    if ProcessInfo.processInfo.arguments.contains("--long-card"),
+                       let index = model.words.firstIndex(where: { $0.word == "aboveboard" }) {
+                        // Isolated UI fixture: reproduce the previously clipped
+                        // two-line definition without altering real progress.
+                        s.removed.formUnion(model.words.prefix(index).map(\.id))
+                        s.preferences.learningMode = "swipe"
+                    }
                     if !ProcessInfo.processInfo.arguments.contains("--without-ai") { s.ai.baseURL = "http://localhost:11434/v1"; s.ai.model = "ui-test-model" }
                     s.articles = [Article(title: "离线阅读夹具", text: "We abbreviate a name. An abbreviation shows our ability to communicate.", translation: "我们缩写名字。缩写体现沟通能力。", book: book, words: words, questions: [ReadingQuestion(q: "本文讨论什么？", options: ["缩写", "天气", "旅行", "运动"], correct: 0)])]
                 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreText
 
 // Values copied from packages/lib_ui/lib/src/{tokens,theme}.dart.
 enum Theme {
@@ -34,7 +35,16 @@ enum Theme {
     static let bronze = LinearGradient(colors: [color(0x967E55), color(0x735E3D)], startPoint: .top, endPoint: .bottom)
     static func serif(_ size: CGFloat, bold: Bool = true) -> Font { .custom(bold ? "LibreBaskerville-Bold" : "LibreBaskerville-Regular", size: size) }
     static func paperFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .custom("NotoSerifSC-ExtraLight", size: size, relativeTo: .body).weight(weight)
+        Font(paperUIFont(size, weight: weight))
+    }
+    static func paperUIFont(_ size: CGFloat, weight: Font.Weight = .regular) -> UIFont {
+        // Select the variable font's real wght axis instead of synthesizing bold
+        // from its ExtraLight PostScript name. Small copy stays at least Regular.
+        let baseWeight: Double = size >= 28 ? 200 : 400
+        let axisWeight = weight == .bold ? 700.0 : weight == .semibold ? 600.0 : weight == .medium ? 500.0 : baseWeight
+        let descriptor = UIFontDescriptor(name: "NotoSerifSC-ExtraLight", size: size)
+            .addingAttributes([UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [NSNumber(value: 0x77676874): NSNumber(value: axisWeight)]])
+        return UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(descriptor: descriptor, size: size))
     }
     static func fittedSize(_ text: String, base: CGFloat = 56, reference: Int = 10) -> CGFloat {
         text.count <= reference ? base : max(18, base * CGFloat(reference) / CGFloat(text.count))
@@ -63,10 +73,11 @@ struct PaperBackdrop: View {
                 Theme.canvas
                 if contrast != .increased {
                     PaperFibers(opacity: scheme == .dark ? 0.14 : 0.7)
+                    RadialGradient(colors: [.clear, Theme.color(0x655D4F, 0x000000).opacity(scheme == .dark ? 0.14 : 0.04)], center: .center, startRadius: geometry.size.width * 0.3, endRadius: geometry.size.height * 0.7)
                     Image("InkMountains").resizable()
-                        .frame(width: geometry.size.width, height: min(geometry.size.height * 0.34, geometry.size.width * 0.72))
+                        .frame(width: geometry.size.width, height: min(geometry.size.height * 0.42, geometry.size.width * 0.86))
                         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.22), .init(color: .white, location: 1)], startPoint: .top, endPoint: .bottom))
-                        .opacity(scheme == .dark ? 0.12 : 0.76).padding(.bottom, 50).accessibilityHidden(true)
+                        .opacity(scheme == .dark ? 0.14 : 0.72).accessibilityHidden(true)
                 }
             }.frame(width: geometry.size.width, height: geometry.size.height)
         }.allowsHitTesting(false).accessibilityHidden(true)
@@ -77,12 +88,13 @@ struct PaperBackdrop: View {
 struct BottomChrome<Content: View>: View {
     @ViewBuilder var content: Content
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var displayScale
     var body: some View {
         GeometryReader { geometry in
             content.padding(.bottom, geometry.safeAreaInsets.bottom)
-                .chromeSurface(in: Rectangle())
+                .chromeSurface(in: Rectangle(), tintOpacity: 0.035)
                 .overlay(alignment: .top) {
-                    Rectangle().fill(Color.white.opacity(scheme == .dark ? 0.16 : 0.72)).frame(height: 0.75).allowsHitTesting(false)
+                    Rectangle().fill(Color.white.opacity(scheme == .dark ? 0.2 : 0.72)).frame(height: 1 / displayScale).allowsHitTesting(false)
                 }
         }.frame(height: 80)
     }
@@ -91,10 +103,11 @@ struct BottomChrome<Content: View>: View {
 // Content gets a quiet paper frost, not another Liquid Glass navigation layer.
 // All decorations are backgrounds so they cannot wash out text or capture taps.
 struct PaperSurface: View {
-    var cornerRadius: CGFloat = 16
+    var cornerRadius: CGFloat = 20
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.displayScale) private var displayScale
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: cornerRadius) }
     var body: some View {
         Group {
@@ -105,8 +118,9 @@ struct PaperSurface: View {
                     PaperFibers(opacity: scheme == .dark ? 0.1 : 0.48)
                     LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.025 : 0.13), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
                 }.clipShape(shape)
-                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.15 : 0.9), .white.opacity(0.18), Theme.divider.opacity(0.36)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8))
-                    .shadow(color: Theme.color(0x584A36).opacity(scheme == .dark ? 0.08 : 0.065), radius: 12, x: 0, y: 6)
+                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.28 : 0.95), .white.opacity(0.1), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 1 / displayScale))
+                    .shadow(color: Theme.color(0x514839, 0x000000).opacity(scheme == .dark ? 0.24 : 0.1), radius: 2, x: 0, y: 2)
+                    .shadow(color: Theme.color(0x584A36, 0x000000).opacity(scheme == .dark ? 0.22 : 0.075), radius: 16, x: 0, y: 8)
             } else {
                 shape.fill(Theme.card)
                     .overlay(shape.strokeBorder(contrast == .increased ? Theme.ink.opacity(0.55) : Theme.divider, lineWidth: 0.8))
@@ -128,11 +142,12 @@ private struct GlassChromeGroup: ViewModifier {
 private struct ChromeSurface<S: Shape>: ViewModifier {
     let shape: S
     var interactive = false
+    var tintOpacity = 0.08
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
         if #available(iOS 26, *), !reduceTransparency, contrast != .increased {
-            content.glassEffect(.regular.tint(Theme.primary.opacity(0.08)).interactive(interactive), in: shape)
+            content.glassEffect(.regular.tint(Theme.primary.opacity(tintOpacity)).interactive(interactive), in: shape)
         } else {
             content.background(Theme.surface, in: shape)
                 .overlay(shape.stroke(contrast == .increased ? Theme.ink.opacity(0.55) : Theme.divider, lineWidth: 0.8))
@@ -142,8 +157,8 @@ private struct ChromeSurface<S: Shape>: ViewModifier {
 
 extension View {
     func glassChromeGroup() -> some View { modifier(GlassChromeGroup()) }
-    func chromeSurface<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
-        modifier(ChromeSurface(shape: shape, interactive: interactive))
+    func chromeSurface<S: Shape>(in shape: S, interactive: Bool = false, tintOpacity: Double = 0.08) -> some View {
+        modifier(ChromeSurface(shape: shape, interactive: interactive, tintOpacity: tintOpacity))
     }
 }
 
@@ -216,7 +231,6 @@ struct GlassIconButton: View {
 
 struct PageHeader: View {
     let title: String
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     var leading: String? = nil
     var leadingLabel = "返回"
@@ -224,12 +238,6 @@ struct PageHeader: View {
     var body: some View {
         GeometryReader { geometry in
             header.padding(.top, geometry.safeAreaInsets.top)
-                .background {
-                    ZStack {
-                        Theme.surface
-                        if contrast != .increased { PaperFibers(opacity: scheme == .dark ? 0.14 : 0.7) }
-                    }
-                }
                 .offset(y: -geometry.safeAreaInsets.top)
         }.frame(height: 52)
     }
@@ -240,7 +248,9 @@ struct PageHeader: View {
                 if let leading { Button { action?() } label: { MIcon(name: leading, size: 23).foregroundStyle(Theme.primary).frame(width: 48, height: 48) }.accessibilityLabel(leadingLabel) }
                 Spacer()
             }.padding(.horizontal, 4)
-        }.frame(height: 52).overlay(alignment: .bottom) { Rectangle().fill(Theme.color(0x000000, 0xFFFFFF, alpha: 0.06, darkAlpha: 0.1)).frame(height: 0.8) }
+        }.frame(height: 52).overlay(alignment: .bottom) {
+            if contrast == .increased { Rectangle().fill(Theme.divider).frame(height: 0.8) }
+        }
     }
 }
 
@@ -248,12 +258,15 @@ struct TabPage<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
     var body: some View {
-        ZStack(alignment: .top) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) { content }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, 68).padding(.bottom, 100)
-            }.scrollDismissesKeyboard(.interactively)
-            PageHeader(title: title)
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                PageHeader(title: title)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) { content }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, 16)
+                        .padding(.bottom, 80 + geometry.safeAreaInsets.bottom + 24)
+                }.scrollDismissesKeyboard(.interactively)
+            }
         }
     }
 }

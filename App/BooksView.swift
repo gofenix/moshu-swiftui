@@ -22,16 +22,9 @@ struct BooksView: View {
                 TextField("搜索词书或分类", text: $search).font(Theme.paperFont(16)).tracking(0.5).autocorrectionDisabled().accessibilityIdentifier("book-search")
                 if !search.isEmpty { Button { search = "" } label: { MIcon(name: "close_rounded", size: 20) }.accessibilityLabel("清空搜索") }
             }.padding(.horizontal, 16).frame(height: 56).background(Theme.surface, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.divider, lineWidth: 0.8)).padding(.top, 24)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(["全部"] + categories, id: \.self) { value in
-                        Button { category = value } label: {
-                            Text(verbatim: value).font(Theme.paperFont(12, weight: .semibold)).foregroundStyle(category == value ? Theme.primary : Theme.muted)
-                                .padding(.horizontal, 16).frame(height: 36).background(category == value ? Theme.primarySoft : .clear, in: RoundedRectangle(cornerRadius: 8))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(category == value ? Theme.primary : Theme.divider, lineWidth: 0.8))
-                        }.buttonStyle(.plain)
-                    }
-                }.frame(height: 44)
+            ViewThatFits(in: .horizontal) {
+                categoryChips(horizontalPadding: 10)
+                ScrollView(.horizontal, showsIndicators: true) { categoryChips(horizontalPadding: 16).padding(.trailing, 8) }
             }.padding(.top, 12)
             if filtered.isEmpty { EmptyHint(icon: "search_off_outlined", message: "没有找到相关词书").padding(.top, 20) }
             ForEach(categories.filter { group in filtered.contains { $0.category == group } }, id: \.self) { group in
@@ -47,6 +40,19 @@ struct BooksView: View {
                 }.padding(.top, 8)
             }
         }
+    }
+    private func categoryChips(horizontalPadding: CGFloat) -> some View {
+        HStack(spacing: 6) {
+            ForEach(["全部"] + categories, id: \.self) { value in
+                Button { category = value } label: {
+                    Text(verbatim: value).font(Theme.paperFont(12, weight: .semibold)).foregroundStyle(category == value ? Theme.primary : Theme.muted)
+                        .fixedSize().padding(.horizontal, horizontalPadding).frame(height: 36)
+                        .background(category == value ? Theme.primarySoft : .clear, in: Capsule())
+                        .overlay(Capsule().stroke(category == value ? .clear : Theme.divider, lineWidth: 0.8))
+                }.buttonStyle(.plain).accessibilityIdentifier("category-" + value)
+                    .accessibilityAddTraits(category == value ? .isSelected : [])
+            }
+        }.frame(height: 44)
     }
     private func current(_ book: Book) -> some View {
         let p = progress(book)

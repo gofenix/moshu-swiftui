@@ -134,7 +134,7 @@ struct SessionView: View {
     private func meaning(_ word: Word) -> some View {
         let text = Learning.compactMeaning(word.translation)
         return Text(verbatim: text).font(.system(size: Theme.fittedSize(text, base: 28, reference: 12), weight: .bold)).lineSpacing(6)
-            .multilineTextAlignment(.center).lineLimit(3).padding(.horizontal, 16).accessibilityIdentifier("question-prompt")
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("question-prompt")
     }
     private func play(_ word: Word) -> some View { GlassIconButton(icon: "volume_up_outlined", label: "播放发音") { model.speak(word) } }
     private func largePlay(_ word: Word) -> some View {
@@ -205,7 +205,7 @@ struct SessionView: View {
                 if !word.phonetic.isEmpty { Text(verbatim: word.phonetic).font(.system(size: 15.7)).foregroundStyle(Theme.muted) }
                 Button { model.speak(word) } label: { MIcon(name: "volume_up_outlined", size: 20).foregroundStyle(Theme.primary).frame(width: 44, height: 44).background(Theme.primary.opacity(0.1), in: Circle()) }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音").padding(.top, 8)
                 if !word.pos.isEmpty { Text(verbatim: word.pos).font(.system(size: 13)).foregroundStyle(Theme.subtle).padding(.top, 8) }
-                VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: $0).font(.system(size: 18, weight: .bold)).lineSpacing(6).multilineTextAlignment(.center).padding(.vertical, 4) } }.padding(.top, 24)
+                VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: $0).font(.system(size: 18, weight: .bold)).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
                 example(word, top: 20)
             }.frame(maxWidth: .infinity)
             Color.clear.flutterFlex(4)

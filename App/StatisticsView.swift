@@ -49,20 +49,30 @@ struct StatisticsView: View {
         PaperCard(padding: 16) {
             VStack(alignment: .leading, spacing: 0) {
                 Button { model.destination = .books } label: {
-                    HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: "当前词书掌握").font(Theme.paperFont(17, weight: .bold)).foregroundStyle(Theme.ink).frame(minHeight: 24, alignment: .leading)
                             Text(verbatim: model.book?.name ?? "暂无词书").font(Theme.paperFont(12, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 17, alignment: .leading)
                         }.frame(maxWidth: .infinity, alignment: .leading)
-                        HStack(spacing: 0) { Text(verbatim: String(format: "%.1f%%", Double(mastered) / Double(max(1, total)) * 100)).font(Theme.serif(34, bold: false)).foregroundStyle(Theme.familiar).minimumScaleFactor(0.5).lineLimit(1)
-                        MIcon(name: "chevron_right_rounded").foregroundStyle(Theme.subtle); Spacer(minLength: 0) }.frame(maxWidth: .infinity, alignment: .leading)
+                            MIcon(name: "chevron_right_rounded").foregroundStyle(Theme.subtle)
+                        }
+                        Text(verbatim: String(format: "%.1f%%", Double(mastered) / Double(max(1, total)) * 100)).font(Theme.serif(34, bold: false)).foregroundStyle(Theme.familiar).minimumScaleFactor(0.5).lineLimit(1).accessibilityIdentifier("mastery-percentage")
                     }
                 }.buttonStyle(.plain)
                 GeometryReader { proxy in
                     HStack(spacing: 0) { ForEach(distribution.indices, id: \.self) { i in distribution[i].2.frame(width: proxy.size.width * Double(distribution[i].1) / Double(max(1, total))) } }.frame(height: 12).clipShape(Capsule())
                 }.frame(height: 12).padding(.top, 16)
-                WordWrap(spacing: 12) {
-                    ForEach(distribution.indices, id: \.self) { i in HStack(spacing: 4) { Circle().fill(distribution[i].2).frame(width: 8, height: 8); Text(verbatim: "\(distribution[i].0) \(distribution[i].1)").font(Theme.paperFont(11, weight: .medium)).foregroundStyle(Theme.muted).frame(minHeight: 16) } }
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 12) {
+                    ForEach(distribution.indices, id: \.self) { i in
+                        HStack(alignment: .top, spacing: 6) {
+                            Circle().fill(distribution[i].2).frame(width: 8, height: 8).padding(.top, 4)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(verbatim: distribution[i].0).font(Theme.paperFont(11, weight: .medium)).foregroundStyle(Theme.muted)
+                                Text(verbatim: "\(distribution[i].1)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                            }.fixedSize(horizontal: false, vertical: true)
+                        }.accessibilityElement(children: .combine)
+                    }
                 }.padding(.top, 12)
             }
         }
