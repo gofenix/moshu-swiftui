@@ -91,4 +91,31 @@ import XCTest
         XCTAssertTrue(app.buttons["配置 AI 阅读"].waitForExistence(timeout: 5))
     }
 
+    func testPaperChromeStatisticsSelectionAndClearCancellation() {
+        for name in ["单词", "阅读", "图表", "词书", "设置"] {
+            let button = app.buttons["tab-" + name]
+            XCTAssertEqual(button.frame.height, 80, accuracy: 1)
+            XCTAssertLessThan(button.frame.maxY, app.frame.maxY - 20, "Footer content must exclude the home-indicator area")
+        }
+        tab("图表")
+        XCTAssertFalse(app.buttons["返回"].exists)
+        let title = app.staticTexts["page-title"].firstMatch
+        XCTAssertEqual(title.frame.midX, app.frame.midX, accuracy: 1)
+        let day = app.staticTexts["statistics-selected-day"]
+        XCTAssertTrue(day.waitForExistence(timeout: 5))
+        let latest = day.label
+        tap("前一天"); XCTAssertNotEqual(day.label, latest)
+        tap("后一天"); XCTAssertEqual(day.label, latest)
+        tap("时长"); XCTAssertTrue(day.label.contains("分钟")); shot("11-图表选日时长")
+        app.swipeUp()
+        XCTAssertTrue(app.staticTexts["每列一周 · 周一在上，周日在下"].isHittable, "The chart must not swallow vertical page scrolling")
+        shot("12-学习节奏")
+        tab("设置"); tap("clear-learning-data")
+        XCTAssertTrue(app.alerts["清理学习数据"].waitForExistence(timeout: 5))
+        shot("13-清理确认"); tap("取消")
+        app.swipeUp(); shot("14-关于与版本")
+        tab("阅读")
+        XCTAssertTrue(app.buttons["阅读 离线阅读夹具"].waitForExistence(timeout: 5), "Cancel must preserve reading history")
+    }
+
 }

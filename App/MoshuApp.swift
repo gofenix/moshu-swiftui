@@ -12,10 +12,7 @@ enum Destination: String, CaseIterable, Identifiable {
     case learn = "单词", reading = "阅读", statistics = "图表", books = "词书", settings = "设置"
     var id: String { rawValue }
     var glyph: String {
-        switch self { case .learn: "style_outlined"; case .reading: "menu_book_outlined"; case .statistics: "insert_chart_outlined"; case .books: "library_books_outlined"; case .settings: "settings_outlined" }
-    }
-    var selectedGlyph: String {
-        switch self { case .learn: "style"; case .reading: "menu_book"; case .statistics: "insert_chart"; case .books: "library_books"; case .settings: "settings" }
+        switch self { case .learn: "book"; case .reading: "doc.text"; case .statistics: "chart.bar"; case .books: "books.vertical"; case .settings: "gearshape" }
     }
 }
 
@@ -44,23 +41,24 @@ struct RootView: View {
                     tab(.books) { BooksView() }
                     tab(.settings) { SettingsView() }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                HStack(spacing: 0) {
+                BottomChrome { HStack(spacing: 0) {
                     ForEach(Destination.allCases) { item in
                         let selected = model.destination == item
                         Button { model.destination = item; model.audio.stop() } label: {
                             VStack(spacing: 4) {
-                                MIcon(name: selected ? item.selectedGlyph : item.glyph, size: 24)
+                                Image(systemName: item.glyph).font(.system(size: 24, weight: .regular))
                                     .foregroundStyle(Theme.ink)
                                     .frame(width: 64, height: 32)
                                     .background(selected ? Theme.primary.opacity(0.12) : .clear, in: Capsule())
                                 Text(verbatim: item.rawValue).font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.ink)
-                            }.frame(maxWidth: .infinity).frame(height: 80)
+                            }.frame(maxWidth: .infinity).frame(height: 80).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityLabel(item.rawValue).accessibilityIdentifier("tab-" + item.id)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                }.background(Theme.surface.ignoresSafeArea(edges: .bottom))
+                } }
             }
-            .background(Theme.canvas.ignoresSafeArea()).toolbar(.hidden, for: .navigationBar)
+            .glassChromeGroup()
+            .background { PaperBackdrop().ignoresSafeArea() }.toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: AppRoute.self) { route in
                 Group {
                     switch route {
@@ -68,7 +66,7 @@ struct RootView: View {
                     case .composer: ReadingComposerView()
                     case .article: if let article = navigation.article { ArticleReader(article: article) }
                     }
-                }.glassChromeGroup().background(Theme.canvas.ignoresSafeArea()).toolbar(.hidden, for: .navigationBar)
+                }.glassChromeGroup().background { PaperBackdrop().ignoresSafeArea() }.toolbar(.hidden, for: .navigationBar)
             }
         }.tint(Theme.primary).foregroundStyle(Theme.ink)
         .overlay(alignment: .bottom) {
@@ -80,6 +78,6 @@ struct RootView: View {
         } message: { Text(verbatim: model.error ?? "") }
     }
     private func tab<Content: View>(_ destination: Destination, @ViewBuilder content: () -> Content) -> some View {
-        content().glassChromeGroup().offset(x: model.destination == destination ? 0 : UIScreen.main.bounds.width * 2).opacity(model.destination == destination ? 1 : 0).allowsHitTesting(model.destination == destination).accessibilityHidden(model.destination != destination)
+        content().offset(x: model.destination == destination ? 0 : UIScreen.main.bounds.width * 2).opacity(model.destination == destination ? 1 : 0).allowsHitTesting(model.destination == destination).accessibilityHidden(model.destination != destination)
     }
 }

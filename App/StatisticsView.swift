@@ -14,7 +14,7 @@ struct StatisticsView: View {
     private var due: Int { reviews.filter { ($0.dueAt ?? .distantFuture) <= Date() }.count }
     private var newToday: Int { reviews.filter { $0.firstReviewedAt.map { Calendar.current.isDateInToday($0) } == true }.count }
     private var todayMinutes: Int { model.state.studyMinutes[Codec.dayKey(Date()), default: 0] }
-    private var distribution: [(String, Int, Color)] { [("稳固", mastered, Theme.familiar), ("学习中", max(0, learned - mastered), Theme.recognized), ("待巩固", max(0, current.count - learned), Theme.vague), ("未学习", max(0, total - current.count), Theme.mutedSurface)] }
+    private var distribution: [(String, Int, Color)] { [("稳固", mastered, Theme.familiar), ("学习中", max(0, learned - mastered), Theme.sage.opacity(0.5)), ("待巩固", max(0, current.count - learned), Theme.primarySoft), ("未学习", max(0, total - current.count), Theme.divider)] }
     private var values: [Int] { days.map { (minutes ? model.state.studyMinutes : model.state.activity)[Codec.dayKey($0), default: 0] } }
     private var streak: Int {
         var day = Calendar.current.startOfDay(for: Date()), count = 0
@@ -35,10 +35,10 @@ struct StatisticsView: View {
         Button { model.destination = .learn } label: {
             PaperCard(padding: 16) {
                 HStack(spacing: 12) {
-                    MIcon(name: "arrow_forward_rounded").foregroundStyle(Theme.onPrimaryContainer).frame(width: 44, height: 44).background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 12))
+                    Image(systemName: "calendar").font(.system(size: 22)).foregroundStyle(Theme.ink).frame(width: 44, height: 44).background(Theme.primarySoft, in: Circle()).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: reviews.isEmpty ? "从第一个词开始" : due > 0 ? "还有 \(due) 个词该复习了" : "记忆状态很好").font(.system(size: 16, weight: .semibold)).tracking(0.25).foregroundStyle(Theme.ink).frame(minHeight: 23, alignment: .leading)
-                        Text(verbatim: reviews.isEmpty ? "开始学习后，这里会记录你的掌握变化" : "今日新学 \(newToday) · 已学习 \(todayMinutes) 分钟" + (due > 0 ? " · 约 \(min(20, max(1, Int(ceil(Double(due) / 3))))) 分钟" : "")).font(.system(size: 12, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 17, alignment: .leading)
+                        Text(verbatim: reviews.isEmpty ? "从第一个词开始" : due > 0 ? "还有 \(due) 个词该复习了" : "记忆状态很好").font(Theme.paperFont(16, weight: .semibold)).tracking(0.25).foregroundStyle(Theme.ink).frame(minHeight: 23, alignment: .leading)
+                        Text(verbatim: reviews.isEmpty ? "开始学习后，这里会记录你的掌握变化" : "今日新学 \(newToday) · 已学习 \(todayMinutes) 分钟" + (due > 0 ? " · 约 \(min(20, max(1, Int(ceil(Double(due) / 3))))) 分钟" : "")).font(Theme.paperFont(12, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 17, alignment: .leading)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     MIcon(name: "chevron_right_rounded").foregroundStyle(Theme.primary)
                 }
@@ -51,18 +51,18 @@ struct StatisticsView: View {
                 Button { model.destination = .books } label: {
                     HStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(verbatim: "当前词书掌握").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.ink).frame(minHeight: 24, alignment: .leading)
-                            Text(verbatim: model.book?.name ?? "暂无词书").font(.system(size: 12, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 17, alignment: .leading)
+                            Text(verbatim: "当前词书掌握").font(Theme.paperFont(17, weight: .bold)).foregroundStyle(Theme.ink).frame(minHeight: 24, alignment: .leading)
+                            Text(verbatim: model.book?.name ?? "暂无词书").font(Theme.paperFont(12, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 17, alignment: .leading)
                         }.frame(maxWidth: .infinity, alignment: .leading)
-                        HStack(spacing: 0) { Text(verbatim: String(format: "%.1f%%", Double(mastered) / Double(max(1, total)) * 100)).font(Theme.serif(34)).foregroundStyle(Theme.familiar).minimumScaleFactor(0.5).lineLimit(1)
+                        HStack(spacing: 0) { Text(verbatim: String(format: "%.1f%%", Double(mastered) / Double(max(1, total)) * 100)).font(Theme.serif(34, bold: false)).foregroundStyle(Theme.familiar).minimumScaleFactor(0.5).lineLimit(1)
                         MIcon(name: "chevron_right_rounded").foregroundStyle(Theme.subtle); Spacer(minLength: 0) }.frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }.buttonStyle(.plain)
                 GeometryReader { proxy in
-                    HStack(spacing: 0) { ForEach(distribution.indices, id: \.self) { i in distribution[i].2.frame(width: proxy.size.width * Double(distribution[i].1) / Double(max(1, total))) } }.frame(height: 0).clipped()
+                    HStack(spacing: 0) { ForEach(distribution.indices, id: \.self) { i in distribution[i].2.frame(width: proxy.size.width * Double(distribution[i].1) / Double(max(1, total))) } }.frame(height: 12).clipShape(Capsule())
                 }.frame(height: 12).padding(.top, 16)
                 WordWrap(spacing: 12) {
-                    ForEach(distribution.indices, id: \.self) { i in HStack(spacing: 4) { Circle().fill(distribution[i].2).frame(width: 8, height: 8); Text(verbatim: "\(distribution[i].0) \(distribution[i].1)").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).frame(minHeight: 16) } }
+                    ForEach(distribution.indices, id: \.self) { i in HStack(spacing: 4) { Circle().fill(distribution[i].2).frame(width: 8, height: 8); Text(verbatim: "\(distribution[i].0) \(distribution[i].1)").font(Theme.paperFont(11, weight: .medium)).foregroundStyle(Theme.muted).frame(minHeight: 16) } }
                 }.padding(.top, 12)
             }
         }
@@ -71,28 +71,42 @@ struct StatisticsView: View {
         PaperCard(padding: 16) {
             VStack(spacing: 0) {
                 HStack {
-                    Text(verbatim: "近 14 天").font(.system(size: 17, weight: .bold)); Spacer()
+                    Text(verbatim: "近 14 天").font(Theme.paperFont(17, weight: .bold)); Spacer()
                     HStack(spacing: 0) {
                         ForEach([false, true], id: \.self) { value in
-                            Button { minutes = value } label: { Text(verbatim: value ? "时长" : "答题数").font(.system(size: 11, weight: .semibold)).foregroundStyle(minutes == value ? Theme.ink : Theme.muted).frame(maxWidth: .infinity).padding(.vertical, 6).background(minutes == value ? Theme.surface : .clear, in: RoundedRectangle(cornerRadius: 8)) }.buttonStyle(.plain)
+                            Button { minutes = value } label: { Text(verbatim: value ? "时长" : "答题数").font(Theme.paperFont(11, weight: .semibold)).foregroundStyle(minutes == value ? Color.white : Theme.muted).frame(maxWidth: .infinity).padding(.vertical, 6).background(minutes == value ? Theme.familiar : .clear, in: Capsule()) }.buttonStyle(.plain)
                         }
-                    }.padding(4).frame(width: 132, height: 40).background(Theme.mutedSurface, in: RoundedRectangle(cornerRadius: 12))
+                    }.padding(4).frame(width: 132, height: 40).background(Theme.mutedSurface, in: Capsule())
                 }
                 HStack {
                     Button { selectedDay = max(0, selectedDay - 1) } label: { MIcon(name: "chevron_left_rounded").frame(width: 48, height: 48) }.disabled(selectedDay == 0).accessibilityLabel("前一天")
                     let c = Calendar.current.dateComponents([.month, .day], from: days[selectedDay])
-                    Text(verbatim: "\(c.month!)月\(c.day!)日 · \(values[selectedDay]) \(minutes ? "分钟" : "次")").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
+                    Text(verbatim: "\(c.month!)月\(c.day!)日 · \(values[selectedDay]) \(minutes ? "分钟" : "次")").font(Theme.paperFont(12, weight: .medium)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).accessibilityIdentifier("statistics-selected-day")
                     Button { selectedDay = min(13, selectedDay + 1) } label: { MIcon(name: "chevron_right_rounded").frame(width: 48, height: 48) }.disabled(selectedDay == 13).accessibilityLabel("后一天")
                 }.foregroundStyle(Theme.muted).padding(.top, 4)
                 GeometryReader { proxy in
                     HStack(alignment: .bottom, spacing: 0) {
                         ForEach(values.indices, id: \.self) { i in
-                            RoundedRectangle(cornerRadius: 6).fill(i == selectedDay ? Theme.primary : Theme.sage.opacity(0.28))
+                            RoundedRectangle(cornerRadius: 3).fill(i == selectedDay ? Theme.familiar : Theme.sage.opacity(0.28))
                                 .frame(height: values[i] == 0 ? 5 : 14 + CGFloat(values[i]) / CGFloat(max(1, values.max() ?? 1)) * 100).padding(.horizontal, 2)
                         }
                     }.frame(height: 128, alignment: .bottom).contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 0).onChanged { value in selectedDay = min(13, max(0, Int(value.location.x / proxy.size.width * 14))) })
+                        .onTapGesture(coordinateSpace: .local) { location in
+                            selectedDay = min(13, max(0, Int(location.x / proxy.size.width * 14)))
+                        }
+                        .simultaneousGesture(DragGesture(minimumDistance: 20).onChanged { value in
+                            if abs(value.translation.width) >= abs(value.translation.height) {
+                                selectedDay = min(13, max(0, Int(value.location.x / proxy.size.width * 14)))
+                            }
+                        })
                 }.frame(height: 128).padding(.top, 8)
+                HStack(spacing: 0) {
+                    ForEach(days.indices, id: \.self) { i in
+                        let date = Calendar.current.dateComponents([.month, .day], from: days[i])
+                        Text(verbatim: "\(date.month!)/\(date.day!)").font(.system(size: 8)).foregroundStyle(Theme.muted)
+                            .frame(maxWidth: .infinity).accessibilityHidden(true)
+                    }
+                }.padding(.top, 6)
             }
         }
     }
@@ -103,8 +117,8 @@ struct StatisticsView: View {
         return PaperCard(padding: 16) {
             VStack(alignment: .leading, spacing: 0) {
                 WordWrap(spacing: 12) {
-                    Text(verbatim: "90 天学习节奏").font(.system(size: 17, weight: .bold))
-                    Text(verbatim: "\(cal.component(.month, from: now))月\(cal.component(.day, from: now))日止 · " + (streak > 0 ? "连续 \(streak) 天" : "今天开始也不晚")).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted)
+                    Text(verbatim: "90 天学习节奏").font(Theme.paperFont(17, weight: .bold))
+                    Text(verbatim: "\(cal.component(.month, from: now))月\(cal.component(.day, from: now))日止 · " + (streak > 0 ? "连续 \(streak) 天" : "今天开始也不晚")).font(Theme.paperFont(12, weight: .medium)).foregroundStyle(Theme.muted)
                 }
                 GeometryReader { proxy in
                     let size = max(1, (proxy.size.width - 48) / 13)
@@ -121,7 +135,7 @@ struct StatisticsView: View {
                         }
                     }
                 }.frame(height: 7 * ((UIScreen.main.bounds.width - 48 - 32 - 48) / 13) + 24).padding(.top, 16)
-                Text(verbatim: "每列一周 · 周一在上，周日在下").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 8)
+                Text(verbatim: "每列一周 · 周一在上，周日在下").font(Theme.paperFont(11, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 8)
             }
         }
     }

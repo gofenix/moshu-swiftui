@@ -9,11 +9,12 @@ struct SettingsView: View {
     var body: some View {
         TabPage(title: "设置") {
             SectionLabel("偏好设置")
-            Text(verbatim: "只保留会影响学习体验的配置").font(.system(size: 14, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).frame(minHeight: 20, alignment: .leading).padding(.top, 12)
+            Text(verbatim: "只保留会影响学习体验的配置").font(Theme.paperFont(14, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).frame(minHeight: 20, alignment: .leading).padding(.top, 12)
             SectionLabel("高级题型").padding(.top, 20)
             PaperCard(padding: 0) {
                 VStack(spacing: 8) {
                     settingToggle("手动拼写", "输入完整英文单词", "keyboard_rounded", \.preferences.spellingEnabled, "spelling-toggle")
+                    Divider().overlay(Theme.divider.opacity(0.35)).padding(.horizontal, 16)
                     settingToggle("听音选择", "听发音后选择正确释义", "hearing_rounded", \.preferences.listeningEnabled, "listening-toggle")
                 }
             }.padding(.top, 8)
@@ -21,7 +22,7 @@ struct SettingsView: View {
             PaperCard(padding: 0) {
                 Button { navigation.path.append(.aiSettings) } label: {
                     SettingsRow(icon: "bolt_rounded", title: "AI 阅读配置", subtitle: model.aiConfigured ? "\(model.state.ai.model) · \(model.keyMask)" : "需要自备模型 API Key，费用由服务商收取") {
-                        HStack(spacing: 8) { Text(verbatim: model.aiConfigured ? "已连接" : "未配置").font(.system(size: 12, weight: .semibold)).foregroundStyle(model.aiConfigured ? Theme.success : Theme.subtle); MIcon(name: "chevron_right_rounded", size: 20).foregroundStyle(Theme.subtle) }
+                        HStack(spacing: 8) { Text(verbatim: model.aiConfigured ? "已连接" : "未配置").font(Theme.paperFont(12, weight: .semibold)).foregroundStyle(model.aiConfigured ? Theme.success : Theme.subtle); MIcon(name: "chevron_right_rounded", size: 20).foregroundStyle(Theme.subtle) }
                     }
                 }.buttonStyle(ReplicaPressStyle())
             }.padding(.top, 8)
@@ -29,20 +30,23 @@ struct SettingsView: View {
             PaperCard(padding: 0) {
                 VStack(spacing: 8) {
                     SettingsRow(icon: "folder_outlined", title: "本地数据", subtitle: "学习记录仅保存在此设备") { EmptyView() }
-                    Button { clearing = true } label: { SettingsRow(icon: "delete_outline_rounded", title: "清理学习数据", subtitle: "保留 AI 配置、当前词书和学习偏好", color: Theme.danger, destructive: true) { EmptyView() } }.buttonStyle(ReplicaPressStyle())
+                    Divider().overlay(Theme.divider.opacity(0.35)).padding(.horizontal, 16)
+                    Button { clearing = true } label: { SettingsRow(icon: "delete_outline_rounded", title: "清理学习数据", subtitle: "保留 AI 配置、当前词书和学习偏好", color: Theme.danger, destructive: true) { EmptyView() } }.buttonStyle(ReplicaPressStyle()).accessibilityIdentifier("clear-learning-data")
                 }
             }.padding(.top, 8)
             SectionLabel("关于").padding(.top, 20)
             PaperCard(padding: 0) {
                 VStack(spacing: 8) {
                     external("privacy_tip_outlined", "隐私政策", "了解数据处理和删除方式", "https://gofenix.github.io/codeword/privacy/")
+                    Divider().overlay(Theme.divider.opacity(0.35)).padding(.horizontal, 16)
                     external("support_agent_rounded", "技术支持", "问题反馈与联系方式", "https://gofenix.github.io/codeword/support/")
+                    Divider().overlay(Theme.divider.opacity(0.35)).padding(.horizontal, 16)
                     external("source_outlined", "数据与开源来源", "查看词书和开源组件说明", "https://gofenix.github.io/codeword/support/")
                 }
             }.padding(.top, 8)
             VStack(spacing: 4) {
-                Text(verbatim: "墨书 · 本地优先背单词").font(.system(size: 12, weight: .medium))
-                Text(verbatim: "v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.30")").font(.system(size: 11, weight: .medium))
+                Text(verbatim: "墨书 · 本地优先背单词").font(Theme.paperFont(12, weight: .medium))
+                Text(verbatim: "v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.30")").font(Theme.paperFont(11, weight: .medium))
             }.foregroundStyle(Theme.muted).frame(maxWidth: .infinity).padding(.top, 48)
         }.alert("清理学习数据", isPresented: $clearing) {
             Button("取消", role: .cancel) {}
@@ -68,10 +72,10 @@ struct SettingsRow<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(spacing: 16) {
-            MIcon(name: icon).foregroundStyle(color).frame(width: 44, height: 44).background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+            MIcon(name: icon).foregroundStyle(destructive ? Theme.danger : Theme.ink).frame(width: 40, height: 40).background(color.opacity(0.1), in: Circle())
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: title).font(.system(size: 16, weight: .semibold)).foregroundStyle(destructive ? Theme.danger : Theme.ink).tracking(0.25).frame(minHeight: 23, alignment: .leading)
-                Text(verbatim: subtitle).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.muted).tracking(0.25).lineSpacing(5).lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: 17, alignment: .leading)
+                Text(verbatim: title).font(Theme.paperFont(16, weight: .semibold)).foregroundStyle(destructive ? Theme.danger : Theme.ink).tracking(0.25).frame(minHeight: 23, alignment: .leading)
+                Text(verbatim: subtitle).font(Theme.paperFont(12, weight: .medium)).foregroundStyle(Theme.muted).tracking(0.25).lineSpacing(5).lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: 17, alignment: .leading)
             }.frame(maxWidth: .infinity, alignment: .leading)
             trailing
         }.padding(16).contentShape(Rectangle())
@@ -153,7 +157,7 @@ struct AISettingsView: View {
                     PrimaryButton(title: checking ? "正在验证" : "验证并保存", icon: checking ? nil : "verified_user_outlined", enabled: !checking) { verifyAndSave() }
                 }
             }
-        }.background(Theme.canvas)
+        }.background(Color.clear)
             .onChange(of: key) { clearErrors() }.onChange(of: aiModel) { clearErrors() }
             .onChange(of: baseURL) { provider = AIProvider.matching(baseURL); clearErrors() }
             .onAppear {

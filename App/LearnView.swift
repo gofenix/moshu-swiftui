@@ -7,7 +7,7 @@ struct LearnView: View {
     @State private var session: LearningSession?
     var body: some View {
         Group { if let session { SessionView(session: session) } else { ProgressView().tint(Theme.primary) } }
-            .background(Theme.canvas)
+            .background(Color.clear)
             .onAppear { if session == nil { session = LearningSession(model: model) } }
             .onChange(of: model.state.selectedVocabId) { session = LearningSession(model: model) }
             .onChange(of: model.dataGeneration) { session = LearningSession(model: model) }
@@ -61,7 +61,7 @@ struct SessionView: View {
     private func quiz(_ q: Question) -> some View {
         FlutterColumn {
             Color.clear.flutterFlex(3)
-            ScrollView { prompt(q).frame(maxWidth: .infinity) }.flutterFlex(4)
+            ScrollView { prompt(q).frame(maxWidth: .infinity) }.flutterFlex(q.kind == .meaning ? 2.8 : 4)
             Group {
                 if q.kind == .spelling {
                     VStack(spacing: 12) {
@@ -81,34 +81,37 @@ struct SessionView: View {
                             ForEach(Array(q.options.enumerated()), id: \.offset) { i, option in
                                 Button { choose(i, q) } label: {
                                     HStack(spacing: 12) {
-                                        Text(verbatim: String(UnicodeScalar(65 + i)!)).font(.system(size: 12, weight: .bold))
-                                            .foregroundStyle(selected == i ? Color.white : Theme.muted).frame(width: 30, height: 30)
+                                        Text(verbatim: String(UnicodeScalar(65 + i)!)).font(Theme.serif(18, bold: false))
+                                            .foregroundStyle(selected == i ? Color.white : Theme.ink).frame(width: 36, height: 36)
                                             .background(selected == i ? optionColor(i, q) : Theme.mutedSurface, in: Circle())
-                                        Text(verbatim: option).font(.system(size: 14, weight: .medium)).lineSpacing(4).multilineTextAlignment(.leading).foregroundStyle(selected == i ? optionColor(i, q) : Theme.ink)
+                                        Text(verbatim: option).font(Theme.paperFont(17)).lineSpacing(4).multilineTextAlignment(.leading).foregroundStyle(selected == i ? optionColor(i, q) : Theme.ink)
                                         Spacer(minLength: 0)
                                         if selected == i && i == q.correctIndex { MIcon(name: "check_circle_rounded", size: 20).foregroundStyle(Theme.success) }
-                                    }.padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 60)
-                                        .background { if selected == i { i == q.correctIndex ? Theme.sageSoft : Theme.danger.opacity(0.08) } else { Theme.card } }
-                                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected == i ? optionColor(i, q) : Theme.subtle.opacity(0.2), lineWidth: 0.8))
-                                        .shadow(color: Theme.color(0x0F0D09).opacity(0.07), radius: 10, x: 0, y: 8)
+                                    }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64)
+                                        .background { ZStack { Theme.card; if selected == i { i == q.correctIndex ? Theme.sageSoft : Theme.danger.opacity(0.08) } } }
+                                        .clipShape(RoundedRectangle(cornerRadius: 14))
+                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected == i ? optionColor(i, q) : Theme.subtle.opacity(0.15), lineWidth: 0.8))
+                                        .shadow(color: Theme.color(0x0F0D09).opacity(0.045), radius: 7, x: 0, y: 4)
                                         .opacity(selected != nil && selected != i ? 0.45 : 1)
                                 }.buttonStyle(ReplicaPressStyle()).disabled(selected != nil).accessibilityIdentifier("answer-\(i)")
                             }
                         }
                     }
                 }
-            }.padding(.bottom, 24).flutterFlex(6)
+            }.padding(.bottom, 24).flutterFlex(q.kind == .meaning ? 7.2 : 6)
         }.padding(.horizontal, 24)
     }
     @ViewBuilder private func prompt(_ q: Question) -> some View {
         switch q.kind {
         case .meaning:
             VStack(spacing: 0) {
-                wordTitle(q.word)
+                HStack(spacing: 16) {
+                    Text(verbatim: q.word.word).font(Theme.serif(Theme.fittedSize(q.word.word), bold: false))
+                        .lineLimit(1).minimumScaleFactor(0.3).accessibilityIdentifier("question-prompt")
+                    play(q.word)
+                }.frame(maxWidth: .infinity)
                 Text(verbatim: q.word.phonetic).font(.system(size: min(16, max(12, Theme.fittedSize(q.word.word) * 0.28)))).foregroundStyle(Theme.muted).padding(.top, 12)
-                play(q.word).padding(.top, 8)
-                Text(verbatim: "最符合该单词意思的是？").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 8)
+                Text(verbatim: "最符合该单词意思的是？").font(Theme.paperFont(16)).foregroundStyle(Theme.ink).padding(.top, 20)
             }
         case .word:
             VStack(spacing: 12) { meaning(q.word); Text(verbatim: "选择对应的英文").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.subtle) }

@@ -20,21 +20,55 @@ enum Theme {
     static let section = color(0x806A46, 0xD8C39E)
     static let onPrimaryContainer = color(0x604D31, 0xF2E4CB)
     static let primarySoft = color(0xEEE6D8, 0x59492F)
-    static let sage = color(0x65775F)
+    static let sage = color(0x60766A, 0xA2B5A8)
     static let success = color(0x16A34A)
     static let danger = color(0xB95745)
     static let warning = color(0xC28A2C)
     static let target = color(0xF2D96B)
     static let sageSoft = color(0xE5ECE1, 0x3A4636)
-    static let familiar = color(0x059669)
+    static let familiar = color(0x526E65, 0xA2B5A8)
     static let recognized = color(0x10B981)
     static let vague = color(0xD97706)
     static let canvas = LinearGradient(colors: [color(0xF9F6EF, 0x181714), color(0xF1EBDD, 0x181714)], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let card = LinearGradient(colors: [color(0xFFFDF8, 0x26231E), color(0xF8F3E9, 0x1F1D19)], startPoint: .topLeading, endPoint: .bottomTrailing)
     static let bronze = LinearGradient(colors: [color(0x967E55), color(0x735E3D)], startPoint: .top, endPoint: .bottom)
     static func serif(_ size: CGFloat, bold: Bool = true) -> Font { .custom(bold ? "LibreBaskerville-Bold" : "LibreBaskerville-Regular", size: size) }
+    static func paperFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .custom("NotoSerifSC-ExtraLight", size: size, relativeTo: .body).weight(weight)
+    }
     static func fittedSize(_ text: String, base: CGFloat = 56, reference: Int = 10) -> CGFloat {
         text.count <= reference ? base : max(18, base * CGFloat(reference) / CGFloat(text.count))
+    }
+}
+
+// One static backdrop per navigation level; content surfaces remain opaque.
+struct PaperBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .bottom) {
+                Theme.canvas
+                if contrast != .increased {
+                    Image("PaperGrain").resizable(resizingMode: .tile)
+                        .blendMode(.multiply).opacity(scheme == .dark ? 0.035 : 0.28).accessibilityHidden(true)
+                    Image("InkMountains").resizable().scaledToFit()
+                        .frame(width: geometry.size.width)
+                        .opacity(scheme == .dark ? 0.06 : 0.5).padding(.bottom, 64).accessibilityHidden(true)
+                }
+            }.frame(width: geometry.size.width, height: geometry.size.height)
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+// The 80pt row excludes the home indicator. Only its background extends beneath it.
+struct BottomChrome<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        GeometryReader { geometry in
+            content.padding(.bottom, geometry.safeAreaInsets.bottom)
+                .chromeSurface(in: Rectangle())
+        }.frame(height: 80)
     }
 }
 
@@ -81,18 +115,17 @@ struct PaperCard<Content: View>: View {
     var padding: CGFloat = 20
     @ViewBuilder var content: Content
     var body: some View {
-        // Flutter Container includes its border dimensions in the child inset.
         content.padding(padding + 0.8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.divider.opacity(0.82), lineWidth: 0.8))
-            .shadow(color: Color(red: 15/255, green: 13/255, blue: 9/255).opacity(0.07), radius: 10, x: 0, y: 8)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.divider.opacity(0.35), lineWidth: 0.5))
+            .shadow(color: Color(red: 15/255, green: 13/255, blue: 9/255).opacity(0.045), radius: 8, x: 0, y: 4)
     }
 }
 
 struct SectionLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(verbatim: text).font(.system(size: 12, weight: .semibold)).tracking(2.4).foregroundStyle(Theme.section).frame(minHeight: 17, alignment: .leading) }
+    var body: some View { Text(verbatim: text).font(Theme.paperFont(17)).tracking(0.4).foregroundStyle(Theme.ink).frame(minHeight: 22, alignment: .leading) }
 }
 
 struct PrimaryButton: View {
@@ -100,17 +133,18 @@ struct PrimaryButton: View {
     var icon: String? = nil
     var height: CGFloat = 50
     var enabled = true
+    var color: Color = Theme.color(0x282A27, 0x45443E)
     var action: () -> Void
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if let icon { MIcon(name: icon, size: 19) }
-                Text(verbatim: title).font(.system(size: 16, weight: .semibold)).tracking(-0.16)
+                Text(verbatim: title).font(Theme.paperFont(16, weight: .semibold)).tracking(-0.16)
             }.foregroundStyle(enabled ? Color.white : Theme.subtle).frame(maxWidth: .infinity).frame(minHeight: height)
-                .background { if enabled { Theme.bronze } else { Theme.mutedSurface } }
+                .background(enabled ? color : Theme.mutedSurface)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(enabled ? Theme.color(0xE8DBC4).opacity(0.44) : Theme.divider, lineWidth: 0.8))
-                .shadow(color: enabled ? Theme.color(0x3A2E1E).opacity(0.24) : .clear, radius: 6, x: 0, y: 5)
+                .shadow(color: enabled ? Theme.color(0x3A2E1E).opacity(0.06) : .clear, radius: 4, x: 0, y: 3)
         }.buttonStyle(ReplicaPressStyle()).disabled(!enabled)
     }
 }
@@ -147,13 +181,13 @@ struct PageHeader: View {
     var body: some View {
         GeometryReader { geometry in
             header.padding(.top, geometry.safeAreaInsets.top)
-                .chromeSurface(in: Rectangle())
+                .background(Theme.surface)
                 .offset(y: -geometry.safeAreaInsets.top)
         }.frame(height: 52)
     }
     private var header: some View {
         ZStack {
-            Text(verbatim: title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityIdentifier("page-title").accessibilityAddTraits(.isHeader)
+            Text(verbatim: title).font(Theme.paperFont(20)).foregroundStyle(Theme.ink).accessibilityIdentifier("page-title").accessibilityAddTraits(.isHeader)
             HStack {
                 if let leading { Button { action?() } label: { MIcon(name: leading, size: 23).foregroundStyle(Theme.primary).frame(width: 48, height: 48) }.accessibilityLabel(leadingLabel) }
                 Spacer()
@@ -172,7 +206,7 @@ struct TabPage<Content: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, 68).padding(.bottom, 100)
             }.scrollDismissesKeyboard(.interactively)
             PageHeader(title: title)
-        }.background(Theme.canvas)
+        }
     }
 }
 
