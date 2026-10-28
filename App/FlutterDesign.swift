@@ -51,6 +51,13 @@ enum Theme {
     }
 }
 
+// Screen width without the iOS 26 deprecated UIScreen.main.
+enum Screen {
+    @MainActor static var width: CGFloat {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first?.screen.bounds.width ?? 393
+    }
+}
+
 // The same static fibers are visible on the backdrop and the frosted paper.
 // Keep this deterministic: no animated/procedural grain or per-frame random work.
 struct PaperFibers: View {
@@ -93,9 +100,6 @@ struct BottomChrome<Content: View>: View {
         GeometryReader { geometry in
             content.padding(.bottom, geometry.safeAreaInsets.bottom)
                 .chromeSurface(in: Rectangle(), tintOpacity: 0.035)
-                .overlay(alignment: .top) {
-                    Rectangle().fill(Color.white.opacity(scheme == .dark ? 0.2 : 0.72)).frame(height: 1 / displayScale).allowsHitTesting(false)
-                }
         }.frame(height: 80)
     }
 }
@@ -111,7 +115,7 @@ struct PaperSurface: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: cornerRadius) }
     var body: some View {
         Group {
-            if #available(iOS 26, *), !reduceTransparency, contrast != .increased {
+            if !reduceTransparency, contrast != .increased {
                 ZStack {
                     Rectangle().fill(.ultraThinMaterial)
                     Theme.card.opacity(scheme == .dark ? 0.68 : 0.5)
@@ -133,9 +137,7 @@ struct PaperSurface: View {
 // One container at each navigation level batches its coexisting glass surfaces.
 private struct GlassChromeGroup: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            GlassEffectContainer(spacing: 0) { content }
-        } else { content }
+        GlassEffectContainer(spacing: 0) { content }
     }
 }
 
@@ -146,7 +148,7 @@ private struct ChromeSurface<S: Shape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
-        if #available(iOS 26, *), !reduceTransparency, contrast != .increased {
+        if !reduceTransparency, contrast != .increased {
             content.glassEffect(.regular.tint(Theme.primary.opacity(tintOpacity)).interactive(interactive), in: shape)
         } else {
             content.background(Theme.surface, in: shape)
@@ -215,7 +217,7 @@ struct GlassIconButton: View {
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         Group {
-            if #available(iOS 26, *), !reduceTransparency, contrast != .increased {
+            if !reduceTransparency, contrast != .increased {
                 Button(action: action) { MIcon(name: icon, size: size).foregroundStyle(color).frame(width: 30, height: 30) }
                     .buttonStyle(.glass).buttonBorderShape(.circle).buttonSizing(.flexible).controlSize(.regular)
                     .frame(width: 44, height: 44)

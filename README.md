@@ -1,6 +1,6 @@
 # 墨书 · SwiftUI iPhone 版
 
-完整复刻现有墨书移动端的 Swift/SwiftUI 实现，最低 iOS 17。底部五个入口：单词、阅读、图表、词书、设置。保留 SM-2、本地学习进度、43 本词书、发音和用户自备 AI 阅读服务。没有 Flutter、WebView 或 Dart 运行时。
+完整复刻现有墨书移动端的 Swift/SwiftUI 实现，最低 iOS 27（跟随当前 Xcode 27.1 发布基线，不再维护旧系统分支）。底部五个入口：单词、阅读、图表、词书、设置。保留 SM-2、本地学习进度、43 本词书、发音和用户自备 AI 阅读服务。没有 Flutter、WebView 或 Dart 运行时。
 
 这是与旧 codeword 仓库分开的独立 iOS 工程。原有 Android、Web 和 Flutter 发布流程不作改动。不包含 macOS 窗口、菜单栏或应用内安装更新。
 

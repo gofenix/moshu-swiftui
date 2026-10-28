@@ -206,7 +206,7 @@
 				"PRODUCT_NAME" = "Moshu";
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.codeword.moshu.swiftui";
 				"SWIFT_VERSION" = "6.0";
-				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "27.0";
 				"SDKROOT" = "iphoneos";
 				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
 				"TARGETED_DEVICE_FAMILY" = "1";
@@ -229,7 +229,7 @@
 				"PRODUCT_NAME" = "Moshu";
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.codeword.moshu.swiftui";
 				"SWIFT_VERSION" = "6.0";
-				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "27.0";
 				"SDKROOT" = "iphoneos";
 				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
 				"TARGETED_DEVICE_FAMILY" = "1";
@@ -316,7 +316,7 @@
 				"PRODUCT_NAME" = "MoshuTests";
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.codeword.moshu.swiftui.MoshuTests";
 				"SWIFT_VERSION" = "6.0";
-				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "27.0";
 				"SDKROOT" = "iphoneos";
 				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
 				"TARGETED_DEVICE_FAMILY" = "1";
@@ -338,7 +338,7 @@
 				"PRODUCT_NAME" = "MoshuTests";
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.codeword.moshu.swiftui.MoshuTests";
 				"SWIFT_VERSION" = "6.0";
-				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "27.0";
 				"SDKROOT" = "iphoneos";
 				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
 				"TARGETED_DEVICE_FAMILY" = "1";
@@ -420,7 +420,7 @@
 				"PRODUCT_NAME" = "MoshuUITests";
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.codeword.moshu.swiftui.MoshuUITests";
 				"SWIFT_VERSION" = "6.0";
-				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "27.0";
 				"SDKROOT" = "iphoneos";
 				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
 				"TARGETED_DEVICE_FAMILY" = "1";
@@ -441,7 +441,7 @@
 				"PRODUCT_NAME" = "MoshuUITests";
 				"PRODUCT_BUNDLE_IDENTIFIER" = "com.codeword.moshu.swiftui.MoshuUITests";
 				"SWIFT_VERSION" = "6.0";
-				"IPHONEOS_DEPLOYMENT_TARGET" = "17.0";
+				"IPHONEOS_DEPLOYMENT_TARGET" = "27.0";
 				"SDKROOT" = "iphoneos";
 				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
 				"TARGETED_DEVICE_FAMILY" = "1";

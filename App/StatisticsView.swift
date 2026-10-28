@@ -144,7 +144,7 @@ struct StatisticsView: View {
                             }
                         }
                     }
-                }.frame(height: 7 * ((UIScreen.main.bounds.width - 48 - 32 - 48) / 13) + 24).padding(.top, 16)
+                }.frame(height: 7 * ((Screen.width - 48 - 32 - 48) / 13) + 24).padding(.top, 16)
                 Text(verbatim: "每列一周 · 周一在上，周日在下").font(Theme.paperFont(11, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 8)
             }
         }

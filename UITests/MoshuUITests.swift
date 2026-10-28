@@ -180,7 +180,8 @@ import XCTest
         app.launchArguments.append("--long-card")
         app.launch()
         XCTAssertTrue(app.staticTexts["aboveboard"].waitForExistence(timeout: 5))
-        let definition = app.staticTexts["adv. 光明正大地, 率直地 adj. 光明正大的, 率直的"]
+        // displayMeaning now uses CJK punctuation and puts each part of speech on its own line.
+        let definition = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "adv. 光明正大地，率直地")).firstMatch
         XCTAssertTrue(definition.isHittable)
         XCTAssertGreaterThan(definition.frame.height, 30, "The complete definition needs multiple lines at the default phone width")
         XCTAssertLessThan(definition.frame.maxY, app.buttons["tab-单词"].frame.minY)

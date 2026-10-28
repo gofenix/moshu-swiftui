@@ -46,7 +46,7 @@ for folder, name, kind in [('App','Moshu','application'), ('Tests','MoshuTests',
               obj('PBXFrameworksBuildPhase', buildActionMask=2147483647, files=frameworks, runOnlyForDeploymentPostprocessing=0),
               obj('PBXResourcesBuildPhase', buildActionMask=2147483647, files=resources, runOnlyForDeploymentPostprocessing=0)]
     settings = dict(PRODUCT_NAME=name, PRODUCT_BUNDLE_IDENTIFIER='com.codeword.moshu.swiftui'+('' if folder=='App' else '.'+name),
-                    SWIFT_VERSION='6.0', IPHONEOS_DEPLOYMENT_TARGET='17.0', SDKROOT='iphoneos', SUPPORTED_PLATFORMS='iphoneos iphonesimulator',
+                    SWIFT_VERSION='6.0', IPHONEOS_DEPLOYMENT_TARGET='27.0', SDKROOT='iphoneos', SUPPORTED_PLATFORMS='iphoneos iphonesimulator',
                     TARGETED_DEVICE_FAMILY='1', SUPPORTS_MACCATALYST='NO', CODE_SIGN_STYLE='Automatic', GENERATE_INFOPLIST_FILE='YES')
     if folder == 'App':
         settings.update(INFOPLIST_FILE='App/Info.plist', GENERATE_INFOPLIST_FILE='NO', ASSETCATALOG_COMPILER_APPICON_NAME='AppIcon', ENABLE_PREVIEWS='YES')

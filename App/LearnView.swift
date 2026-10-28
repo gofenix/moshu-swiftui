@@ -142,8 +142,8 @@ struct SessionView: View {
             .lineLimit(1).minimumScaleFactor(0.3).frame(maxWidth: .infinity).accessibilityIdentifier(identifier)
     }
     private func meaning(_ word: Word) -> some View {
-        let text = Learning.compactMeaning(word.translation)
-        return Text(verbatim: text).font(.system(size: Theme.fittedSize(text, base: 28, reference: 12), weight: .bold)).lineSpacing(6)
+        let text = Learning.displayMeaning(word.translation)
+        return Text(verbatim: text).font(Theme.paperFont(Theme.fittedSize(text, base: 26, reference: 12), weight: .medium)).lineSpacing(8)
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("question-prompt")
     }
     private func play(_ word: Word) -> some View { GlassIconButton(icon: "volume_up_outlined", label: "播放发音") { model.speak(word) } }
@@ -162,7 +162,7 @@ struct SessionView: View {
                         Text(verbatim: [q.word.phonetic, q.word.pos].filter { !$0.isEmpty }.joined(separator: "  ·  ")).font(.system(size: 15)).foregroundStyle(Theme.muted).padding(.top, 8)
                         play(q.word).padding(.top, 8)
                         Text(verbatim: "正确答案").font(.system(size: 12, weight: .semibold)).tracking(1).foregroundStyle(Theme.success).padding(.top, 24)
-                        Text(verbatim: q.word.translation).font(.system(size: 18, weight: .bold)).lineSpacing(7).multilineTextAlignment(.center).padding(.top, 8)
+                        Text(verbatim: Learning.displayMeaning(q.word.translation)).font(Theme.paperFont(18, weight: .medium)).lineSpacing(7).multilineTextAlignment(.center).padding(.top, 8)
                         example(q.word)
                         HStack(spacing: 16) {
                             OutlineButton(title: model.state.favorites.contains(q.word.id) ? "已收藏" : "加入收藏", icon: model.state.favorites.contains(q.word.id) ? "star_rounded" : "star_outline_rounded") { model.favorite(q.word.id) }
@@ -215,7 +215,7 @@ struct SessionView: View {
                 if !word.phonetic.isEmpty { Text(verbatim: word.phonetic).font(.system(size: 15.7)).foregroundStyle(Theme.muted) }
                 Button { model.speak(word) } label: { MIcon(name: "volume_up_outlined", size: 20).foregroundStyle(Theme.primary).frame(width: 44, height: 44).background(Theme.primary.opacity(0.1), in: Circle()) }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音").padding(.top, 8)
                 if !word.pos.isEmpty { Text(verbatim: word.pos).font(.system(size: 13)).foregroundStyle(Theme.subtle).padding(.top, 8) }
-                VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: $0).font(.system(size: 18, weight: .bold)).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
+                VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: Learning.displayMeaning($0)).font(Theme.paperFont(18, weight: .medium)).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
                 example(word, top: 20)
             }.frame(maxWidth: .infinity)
             Color.clear.flutterFlex(3)
@@ -224,7 +224,7 @@ struct SessionView: View {
     }
     @ViewBuilder private func example(_ word: Word, top: CGFloat = 24) -> some View {
         if !word.exampleEn.isEmpty {
-            PaperCard(padding: 16) { VStack(alignment: .leading, spacing: 8) { Text(verbatim: word.exampleEn).font(.system(size: 14)).lineSpacing(6); if !word.exampleCn.isEmpty { Text(verbatim: word.exampleCn).font(.system(size: 13)).foregroundStyle(Theme.muted).lineSpacing(5) } } }.padding(.top, top)
+            PaperCard(padding: 16) { VStack(alignment: .leading, spacing: 8) { Text(verbatim: word.exampleEn).font(Theme.serif(14, bold: false)).lineSpacing(6); if !word.exampleCn.isEmpty { Text(verbatim: word.exampleCn).font(Theme.paperFont(13)).foregroundStyle(Theme.muted).lineSpacing(5) } } }.padding(.top, top)
         }
     }
     private func optionColor(_ i: Int, _ q: Question) -> Color { selected == i ? i == q.correctIndex ? Theme.success : Theme.danger : Theme.muted }

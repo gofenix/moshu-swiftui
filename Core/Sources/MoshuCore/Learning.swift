@@ -73,6 +73,36 @@ public enum Learning {
         return first.count > 48 ? String(first.prefix(47)) + "…" : first
     }
 
+    /// Full meaning for reading surfaces: keeps every sense, normalizes CJK
+    /// punctuation, and puts each part of speech on its own line so a short
+    /// final sense is not orphaned by the line breaker.
+    public static func displayMeaning(_ raw: String) -> String {
+        func isCJK(_ c: Character) -> Bool { c.unicodeScalars.contains { $0.value >= 0x4E00 && $0.value <= 0x9FFF } }
+        var text = ""
+        let chars = Array(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+        var skipSpace = false
+        for (i, c) in chars.enumerated() {
+            if skipSpace, c == " " { skipSpace = false; continue }
+            skipSpace = false
+            if c == "," || c == ";" {
+                let prev = i > 0 ? chars[i - 1] : " "
+                let next = i + 1 < chars.count ? chars[i + 1] : " "
+                if isCJK(prev) || isCJK(next) {
+                    text.append(c == "," ? "，" : "；")
+                    skipSpace = true        // the ASCII comma was followed by a space
+                } else {
+                    text.append(c)
+                }
+            } else {
+                text.append(c)
+            }
+        }
+        let markers = ["adj.", "adv.", "n.", "v.", "vt.", "vi.", "prep.", "conj.", "pron.", "num.", "art.", "aux.", "int."]
+        for marker in markers { text = text.replacingOccurrences(of: " " + marker, with: "\n" + marker) }
+        let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return lines.isEmpty ? text : lines.joined(separator: "\n")
+    }
+
     static func wordScore(_ target: String, _ candidate: String) -> Int {
         let a = target.lowercased(), b = candidate.lowercased()
         let prefix = a.first != nil && a.first == b.first ? -3 : 0

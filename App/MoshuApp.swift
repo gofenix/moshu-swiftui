@@ -78,6 +78,6 @@ struct RootView: View {
         } message: { Text(verbatim: model.error ?? "") }
     }
     private func tab<Content: View>(_ destination: Destination, @ViewBuilder content: () -> Content) -> some View {
-        content().offset(x: model.destination == destination ? 0 : UIScreen.main.bounds.width * 2).opacity(model.destination == destination ? 1 : 0).allowsHitTesting(model.destination == destination).accessibilityHidden(model.destination != destination)
+        content().offset(x: model.destination == destination ? 0 : Screen.width * 2).opacity(model.destination == destination ? 1 : 0).allowsHitTesting(model.destination == destination).accessibilityHidden(model.destination != destination)
     }
 }

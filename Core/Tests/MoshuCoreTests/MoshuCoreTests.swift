@@ -53,6 +53,14 @@ struct MoshuCoreTests {
         #expect(!Learning.compactMeaning("【医】注释").isEmpty)
     }
 
+    @Test func displayMeaningKeepsSensesAndUsesCJKPunctuation() {
+        #expect(Learning.displayMeaning("adj. 能干的, 有能力的") == "adj. 能干的，有能力的")
+        #expect(Learning.displayMeaning("adv. 光明正大地, 率直地 adj. 光明正大的") == "adv. 光明正大地，率直地\nadj. 光明正大的")
+        // ASCII punctuation inside an English gloss must stay ASCII.
+        #expect(Learning.displayMeaning("a, b; c") == "a, b; c")
+        #expect(Learning.displayMeaning("   ") == "")
+    }
+
     @Test func swipeThresholdsMatchLegacy() {
         #expect(Learning.swipeQuality(milliseconds: 1000, review: nil) == 4)
         #expect(Learning.swipeQuality(milliseconds: 8000, review: nil) == 3)
