@@ -202,30 +202,63 @@ struct SessionView: View {
     }
     private func wrongDetail(_ q: Question) -> some View {
         VStack(spacing: 0) {
-            GeometryReader { geometry in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        wordTitle(q.word)
-                        Text(verbatim: [q.word.phonetic, q.word.pos].filter { !$0.isEmpty }.joined(separator: "  ·  ")).font(Theme.paperFont(15)).foregroundStyle(Theme.muted).padding(.top, 8)
-                        play(q.word).padding(.top, 8)
-                        Text(verbatim: "正确答案").font(Theme.paperFont(12, weight: .semibold)).tracking(2.4).foregroundStyle(Theme.section).padding(.top, 24)
-                        Text(verbatim: Learning.displayMeaning(q.word.translation)).font(Theme.paperFont(18, weight: .medium)).lineSpacing(7).multilineTextAlignment(.center).padding(.top, 8)
-                        example(q.word)
-                        HStack(spacing: 16) {
-                            OutlineButton(title: model.state.favorites.contains(q.word.id) ? "已收藏" : "加入收藏", icon: model.state.favorites.contains(q.word.id) ? "star_rounded" : "star_outline_rounded") { model.favorite(q.word.id) }
-                            Button { removing = true } label: { HStack(spacing: 6) { MIcon(name: "delete_outline_rounded", size: 18); Text(verbatim: "移除该词").font(Theme.paperFont(14, weight: .medium)) }.frame(minHeight: 44) }.buttonStyle(.plain).foregroundStyle(Theme.muted)
-                        }.padding(.top, 16)
-                    }.frame(maxWidth: .infinity).padding(.vertical, 32).frame(minHeight: geometry.size.height)
+            Spacer(minLength: 12)
+            VStack(spacing: 0) {
+                wordTitle(q.word)
+                Text(verbatim: [q.word.phonetic, q.word.pos].filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                    .font(Theme.paperFont(15)).foregroundStyle(Theme.muted).padding(.top, 8)
+                play(q.word).padding(.top, 8)
+                Text(verbatim: "刚才选错")
+                    .font(Theme.paperFont(12, weight: .semibold)).tracking(2.4)
+                    .foregroundStyle(Theme.danger)
+                    .padding(.top, 28)
+                    .accessibilityIdentifier("missed-label")
+                Text(verbatim: "正确答案")
+                    .font(Theme.paperFont(12, weight: .semibold)).tracking(2.4)
+                    .foregroundStyle(Theme.section)
+                    .padding(.top, 10)
+                Text(verbatim: Learning.displayMeaning(q.word.translation))
+                    .font(Theme.paperFont(18, weight: .medium)).lineSpacing(7)
+                    .multilineTextAlignment(.center).padding(.top, 8)
+                example(q.word)
+                HStack(spacing: 0) {
+                    Button {
+                        model.favorite(q.word.id)
+                    } label: {
+                        Text(verbatim: model.state.favorites.contains(q.word.id) ? "已收藏" : "收藏")
+                            .font(Theme.paperFont(14, weight: .medium))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.section)
+                    .accessibilityIdentifier("favorite-word")
+                    Text(verbatim: "  ·  ").font(Theme.paperFont(14)).foregroundStyle(Theme.subtle)
+                    Button { removing = true } label: {
+                        Text(verbatim: "移出本轮").font(Theme.paperFont(14, weight: .medium))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.muted)
+                    .accessibilityIdentifier("remove-word")
                 }
+                .padding(.top, 18)
+                // Honest tap affordance: paper text, no swipe arrow.
+                Button { session.continueAfterWrong() } label: {
+                    Text(verbatim: "继续")
+                        .font(Theme.paperFont(18, weight: .semibold))
+                        .tracking(3)
+                        .foregroundStyle(Theme.section)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                }
+                .buttonStyle(ReplicaPressStyle())
+                .padding(.top, 22)
+                .accessibilityIdentifier("continue-after-wrong")
             }
-            Button { session.continueAfterWrong() } label: {
-                HStack(spacing: 10) {
-                    Text(verbatim: "继续").font(Theme.paperFont(17, weight: .medium)).tracking(2)
-                    Image(systemName: "arrow.up").font(.system(size: 13, weight: .regular))
-                }.foregroundStyle(Theme.section).frame(minWidth: 88, minHeight: 52)
-            }.buttonStyle(ReplicaPressStyle()).padding(.top, 16).padding(.bottom, 24)
-        }.padding(.horizontal, 24)
+            .frame(maxWidth: .infinity)
+            Spacer(minLength: 12)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 8)
     }
+
     private func card(_ q: Question) -> some View {
         GeometryReader { geometry in
             let height = geometry.size.height, previous = session.history.last

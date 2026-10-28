@@ -217,7 +217,10 @@ import XCTest
         correct.tap(); Thread.sleep(forTimeInterval: 1.6); shot("t3-答对后下一题")
         XCTAssertEqual(app.staticTexts["question-prompt"].frame.midY, promptY, accuracy: 12, "EN and Chinese prompts share an optical anchor")
         answerWrong(correctLabel: "able"); Thread.sleep(forTimeInterval: 0.8); shot("t4-纠偏页")
-        XCTAssertLessThan(app.buttons["继续"].frame.width, 180, "Continue is a paper text action")
+        XCTAssertTrue(app.staticTexts["missed-label"].exists, "Reveal page admits the miss")
+        XCTAssertTrue(app.staticTexts["刚才选错"].exists)
+        // Full-width paper text action is fine; the swipe arrow must stay gone.
+        XCTAssertFalse(app.buttons["继续"].label.contains("↑"))
         tap("继续"); Thread.sleep(forTimeInterval: 0.8); shot("t5-纠偏后")
         tap("切换到卡片"); Thread.sleep(forTimeInterval: 0.8)
         let beforeSwipe = app.staticTexts["question-prompt"].label
