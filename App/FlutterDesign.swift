@@ -161,8 +161,10 @@ extension View {
 // Motion follows one grammar: content moves along the page, chrome settles in place.
 // Every value here is small on purpose — paper does not bounce.
 enum Motion {
-    static let swap = Animation.spring(response: 0.34, dampingFraction: 0.92)
-    static let reveal = Animation.spring(response: 0.42, dampingFraction: 0.9)
+    static let swap = Animation.easeInOut(duration: 0.56)
+    static let reveal = Animation.easeInOut(duration: 0.52)
+    static let pageTurn = Animation.timingCurve(0.22, 0.68, 0, 1, duration: 0.50)
+    static let pageReturn = Animation.spring(response: 0.46, dampingFraction: 1)
     static let selection = Animation.easeOut(duration: 0.22)
     static let chrome = Animation.easeOut(duration: 0.24)
 }

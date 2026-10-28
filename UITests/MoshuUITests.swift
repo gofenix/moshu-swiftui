@@ -12,10 +12,16 @@ import XCTest
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
     private func tap(_ name: String) { let button = app.buttons[name].firstMatch; XCTAssertTrue(button.waitForExistence(timeout: 5), name); if !button.isHittable { app.swipeUp() }; button.tap() }
     private func tab(_ name: String) { tap("tab-" + name) }
-    private func answerWrong() {
+    private func answerWrong(correctLabel: String = "Apache服务器") {
         let options = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "answer-")).allElementsBoundByIndex
-        let wrong = options.first { !$0.label.contains("Apache服务器") }!
+        let wrong = options.first { !$0.label.contains(correctLabel) }!
         wrong.tap(); XCTAssertTrue(app.buttons["继续"].waitForExistence(timeout: 5))
+    }
+    private func turnCardPage(forward: Bool) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+        let end = start.withOffset(CGVector(dx: 0, dy: forward ? -260 : 260))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0.05)
+        Thread.sleep(forTimeInterval: 0.9)
     }
     func testFiveTabsWrongAnswerAndRetainedQueue() {
         shot("01-单词")
@@ -190,17 +196,49 @@ import XCTest
 
     /// Records the switching states for design review: mode switch, correct
     /// advance, wrong-answer correction, and the card page turn.
-    func testTransitionReviewWalkthrough() {
+    func testTransitionReviewWalkthrough() { transitionWalkthrough() }
+
+    func testDarkTransitionReviewWalkthrough() {
+        app.terminate()
+        app.launchArguments += ["-AppleInterfaceStyle", "Dark"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["question-prompt"].waitForExistence(timeout: 5))
+        transitionWalkthrough()
+    }
+
+    private func transitionWalkthrough() {
         shot("t0-四选一")
-        tap("切换到卡片"); Thread.sleep(forTimeInterval: 1.2); shot("t1-卡片")
-        tap("切换到选择题"); Thread.sleep(forTimeInterval: 1.2); shot("t2-回到选择题")
+        let promptY = app.staticTexts["question-prompt"].frame.midY
+        tap("切换到卡片"); Thread.sleep(forTimeInterval: 1.0); shot("t1-卡片")
+        XCTAssertEqual(app.staticTexts["question-prompt"].frame.midY, promptY, accuracy: 12)
+        tap("切换到选择题"); Thread.sleep(forTimeInterval: 1.0); shot("t2-回到选择题")
         let correct = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "answer-")).allElementsBoundByIndex
             .first { $0.label.contains("Apache服务器") }!
-        correct.tap(); Thread.sleep(forTimeInterval: 1.5); shot("t3-答对后下一题")
-        answerWrong(); Thread.sleep(forTimeInterval: 1.0); shot("t4-纠偏页")
-        tap("继续"); Thread.sleep(forTimeInterval: 1.2); shot("t5-纠偏后")
-        tap("切换到卡片"); Thread.sleep(forTimeInterval: 1.0)
-        app.swipeUp(); Thread.sleep(forTimeInterval: 1.2); shot("t6-滑动后下一张")
+        correct.tap(); Thread.sleep(forTimeInterval: 1.6); shot("t3-答对后下一题")
+        XCTAssertEqual(app.staticTexts["question-prompt"].frame.midY, promptY, accuracy: 12, "EN and Chinese prompts share an optical anchor")
+        answerWrong(correctLabel: "able"); Thread.sleep(forTimeInterval: 0.8); shot("t4-纠偏页")
+        XCTAssertLessThan(app.buttons["继续"].frame.width, 180, "Continue is a paper text action")
+        tap("继续"); Thread.sleep(forTimeInterval: 0.8); shot("t5-纠偏后")
+        tap("切换到卡片"); Thread.sleep(forTimeInterval: 0.8)
+        let beforeSwipe = app.staticTexts["question-prompt"].label
+        turnCardPage(forward: true); shot("t6-滑动后下一张")
+        XCTAssertNotEqual(app.staticTexts["question-prompt"].label, beforeSwipe)
+        turnCardPage(forward: false); shot("t7-回看")
+        XCTAssertEqual(app.staticTexts["question-prompt"].label, beforeSwipe)
+    }
+
+    func testCardEdgeAndShortDragDoNotAdvance() {
+        tap("切换到卡片")
+        let prompt = app.staticTexts["question-prompt"]
+        let original = prompt.label
+        app.swipeDown()
+        XCTAssertEqual(prompt.label, original, "The first page resists a backward turn")
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
+        let end = start.withOffset(CGVector(dx: 0, dy: -18))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertEqual(prompt.label, original, "A short adjustment must settle without turning")
+        turnCardPage(forward: true)
+        XCTAssertNotEqual(prompt.label, original)
     }
 
     func testModeSwitchAnswersAndCorrectionKeepOneFlow() {
@@ -222,7 +260,7 @@ import XCTest
         let next = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "第 2 张"), object: meta)
         XCTAssertEqual(XCTWaiter().wait(for: [next], timeout: 6), .completed)
         // A wrong choice must stop at the correction page, where the footer is gone.
-        answerWrong()
+        answerWrong(correctLabel: "able")
         XCTAssertTrue(app.staticTexts["正确答案"].exists)
         XCTAssertFalse(meta.exists, "The correction page has no queue footer")
         tap("继续")

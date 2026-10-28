@@ -21,6 +21,7 @@ struct SessionView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var metaClearance: CGFloat = 28
+    @ScaledMetric(relativeTo: .title) private var headingHeight: CGFloat = 96
     @Bindable var session: LearningSession
     @State private var removing = false
     @State private var selected: Int?
@@ -35,37 +36,30 @@ struct SessionView: View {
         guard let q = session.current else { return "empty" }
         return "\(q.id)-\(session.wrong ? "correct" : "ask")"
     }
-    /// Cards are moved by the drag gesture itself, so a question change there is
-    /// a cut — animating it again would flash the finished page turn.
-    private var stageTransition: AnyTransition {
-        if reduceMotion || cards { return .identity }
-        return session.wrong ? .paperReveal : .paperForward
-    }
     var body: some View {
         ZStack(alignment: .topTrailing) {
             ZStack {
                 if let q = session.current {
-                    if session.wrong { wrongDetail(q).transition(.opacity) }
+                    if session.wrong { wrongDetail(q).transition(reduceMotion ? .identity : .paperReveal) }
                     else if cards { card(q).transition(.opacity) }
                     else { quiz(q).transition(.opacity) }
                 } else { empty.transition(.opacity) }
             }
-            .id(stageKey)
-            .transition(stageTransition)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(reduceMotion ? nil : Motion.swap, value: stageKey)
+            .animation(reduceMotion || cards ? nil : session.wrong ? Motion.reveal : Motion.swap, value: stageKey)
             .animation(reduceMotion ? nil : Motion.swap, value: cards)
             if session.current != nil {
                 GlassIconButton(icon: cards ? "quiz_outlined" : "swipe_vertical_rounded", label: cards ? "切换到选择题" : "切换到卡片", color: Theme.muted) {
+                    guard !turningPage else { return }
                     answerTask?.cancel(); selected = nil
                     model.commit { $0.preferences.learningMode = cards ? "quiz" : "swipe" }
                 }
                 .contentTransition(.symbolEffect(.replace))
-                .animation(Motion.chrome, value: cards)
+                .animation(reduceMotion ? nil : Motion.chrome, value: cards)
                 .padding(.trailing, 12).padding(.top, 8)
                 .transition(.opacity)
             }
-        }.padding(.bottom, session.current != nil && !session.wrong ? metaClearance : 0)
+        }.padding(.bottom, metaClearance)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) { cardMeta }
             .onChange(of: model.state.preferences) { session.preferencesChanged() }
@@ -80,7 +74,7 @@ struct SessionView: View {
     @ViewBuilder private var cardMeta: some View {
         if let q = session.current, !session.wrong {
             CardMetaLine(label: model.state.reviews[q.word.id]?.mastery ?? "新词", position: session.index + 1, total: session.questions.count)
-                .animation(Motion.swap, value: session.index)
+                .animation(reduceMotion ? nil : Motion.swap, value: session.index)
                 .allowsHitTesting(false)
         }
     }
@@ -96,51 +90,61 @@ struct SessionView: View {
         }.padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     private func quiz(_ q: Question) -> some View {
-        FlutterColumn {
-            Color.clear.flutterFlex(3)
-            ScrollView { prompt(q).frame(maxWidth: .infinity) }.flutterFlex(q.kind == .meaning ? 2.8 : 4)
-            Group {
-                if q.kind == .spelling {
-                    VStack(spacing: 12) {
-                        Spacer(minLength: 0)
-                        HStack {
-                            MIcon(name: "keyboard_rounded").foregroundStyle(Theme.muted)
-                            TextField("输入英文单词", text: $session.typed).multilineTextAlignment(.center).focused($typing)
-                                .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
-                                .onSubmit { submit(q) }.accessibilityIdentifier("spelling-answer")
-                        }.padding(16).background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.divider, lineWidth: 0.8))
-                        PrimaryButton(title: "确认", height: 52, enabled: selected == nil) { submit(q) }
-                    }
-                } else {
-                    ScrollView {
-                        VStack(spacing: 12) {
-                            ForEach(Array(q.options.enumerated()), id: \.offset) { i, option in
-                                Button { choose(i, q) } label: {
-                                    HStack(spacing: 12) {
-                                        Text(verbatim: String(UnicodeScalar(65 + i)!)).font(Theme.serif(18, bold: false))
-                                            .foregroundStyle(selected == i ? Color.white : Theme.ink).frame(width: 36, height: 36)
-                                            .background(selected == i ? optionColor(i, q) : Theme.mutedSurface, in: Circle())
-                                        Text(verbatim: Learning.cjkPunctuation(option)).font(Theme.paperFont(17)).lineSpacing(4).multilineTextAlignment(.leading).foregroundStyle(selected == i ? optionColor(i, q) : Theme.ink)
-                                        Spacer(minLength: 0)
-                                        if selected == i && i == q.correctIndex { MIcon(name: "check_circle_rounded", size: 20).foregroundStyle(Theme.success) }
-                                    }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64)
-                                        .contentShape(RoundedRectangle(cornerRadius: 14))
-                                        .background {
-                                            ZStack {
-                                                PaperSurface(cornerRadius: 14)
-                                                if selected == i { RoundedRectangle(cornerRadius: 14).fill(i == q.correctIndex ? Theme.sageSoft : Theme.danger.opacity(0.08)) }
-                                            }
-                                        }
-                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected == i ? optionColor(i, q) : .clear, lineWidth: 0.8))
-                                        .opacity(selected != nil && selected != i ? 0.45 : 1)
-                                        .animation(Motion.selection, value: selected)
-                                }.buttonStyle(ReplicaPressStyle()).disabled(selected != nil).accessibilityIdentifier("answer-\(i)")
+        GeometryReader { geometry in
+            // Every question kind and the card share the primary line's center.
+            // Supporting copy flows below it; it never changes the page anchor.
+            VStack(spacing: 0) {
+                Color.clear.frame(height: geometry.size.height * 0.14)
+                ScrollView {
+                    ZStack(alignment: .top) {
+                        prompt(q).id(q.id).transition(.opacity)
+                    }.frame(maxWidth: .infinity)
+                }.frame(height: max(geometry.size.height * 0.29, headingHeight + 70))
+                ZStack {
+                    Group {
+                        if q.kind == .spelling {
+                            VStack(spacing: 12) {
+                                Spacer(minLength: 0)
+                                HStack {
+                                    MIcon(name: "keyboard_rounded").foregroundStyle(Theme.muted)
+                                    TextField("输入英文单词", text: $session.typed).multilineTextAlignment(.center).focused($typing)
+                                        .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
+                                        .onSubmit { submit(q) }.accessibilityIdentifier("spelling-answer")
+                                }.padding(16).background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.divider, lineWidth: 0.8))
+                                PrimaryButton(title: "确认", height: 52, enabled: selected == nil) { submit(q) }
+                            }
+                        } else {
+                            ScrollView {
+                                VStack(spacing: 12) {
+                                    ForEach(Array(q.options.enumerated()), id: \.offset) { i, option in
+                                        Button { choose(i, q) } label: {
+                                            HStack(spacing: 12) {
+                                                Text(verbatim: String(UnicodeScalar(65 + i)!)).font(Theme.serif(18, bold: false))
+                                                    .foregroundStyle(selected == i ? Theme.surface : Theme.ink).frame(width: 36, height: 36)
+                                                    .background(selected == i ? optionColor(i, q) : Theme.mutedSurface, in: Circle())
+                                                Text(verbatim: Learning.cjkPunctuation(option)).font(Theme.paperFont(17)).lineSpacing(4).multilineTextAlignment(.leading).foregroundStyle(selected == i ? optionColor(i, q) : Theme.ink)
+                                                Spacer(minLength: 0)
+                                                if selected == i && i == q.correctIndex { MIcon(name: "check_circle_rounded", size: 20).foregroundStyle(Theme.section) }
+                                            }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64)
+                                                .contentShape(RoundedRectangle(cornerRadius: 14))
+                                                .background {
+                                                    ZStack {
+                                                        PaperSurface(cornerRadius: 14)
+                                                        if selected == i { RoundedRectangle(cornerRadius: 14).fill(i == q.correctIndex ? Theme.section.opacity(0.12) : Theme.ink.opacity(0.06)) }
+                                                    }
+                                                }
+                                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected == i ? optionColor(i, q) : .clear, lineWidth: 0.8))
+                                                .opacity(selected != nil && selected != i ? 0.45 : 1)
+                                                .animation(reduceMotion ? nil : Motion.selection, value: selected)
+                                        }.buttonStyle(ReplicaPressStyle()).disabled(selected != nil).accessibilityIdentifier("answer-\(i)")
+                                    }
+                                }
                             }
                         }
-                    }
-                }
-            }.padding(.bottom, 24).flutterFlex(q.kind == .meaning ? 7.2 : 6)
+                    }.id(q.id).transition(reduceMotion ? .identity : .paperForward)
+                }.padding(.bottom, 24).frame(maxHeight: .infinity)
+            }
         }.padding(.horizontal, 24)
     }
     @ViewBuilder private func prompt(_ q: Question) -> some View {
@@ -151,17 +155,17 @@ struct SessionView: View {
                     Text(verbatim: q.word.word).font(Theme.serif(Theme.fittedSize(q.word.word), bold: false))
                         .lineLimit(1).minimumScaleFactor(0.3).accessibilityIdentifier("question-prompt")
                     play(q.word)
-                }.frame(maxWidth: .infinity)
+                }.frame(maxWidth: .infinity).frame(height: headingHeight)
                 Text(verbatim: q.word.phonetic).font(Theme.paperFont(min(16, max(12, Theme.fittedSize(q.word.word) * 0.28)))).foregroundStyle(Theme.muted).padding(.top, 12)
                 Text(verbatim: "最符合该单词意思的是？").font(Theme.paperFont(16)).foregroundStyle(Theme.ink).padding(.top, 20)
             }
         case .word:
-            VStack(spacing: 12) { meaning(q.word); Text(verbatim: "选择对应的英文").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.subtle) }
+            VStack(spacing: 12) { meaning(q.word).frame(height: headingHeight); Text(verbatim: "选择对应的英文").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.subtle) }
         case .listening:
-            VStack(spacing: 16) { largePlay(q.word); Text(verbatim: "点击播放发音").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.subtle) }
+            VStack(spacing: 16) { largePlay(q.word).frame(height: headingHeight); Text(verbatim: "点击播放发音").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.subtle) }
         case .spelling:
             VStack(spacing: 0) {
-                meaning(q.word); largePlay(q.word).padding(.top, 16)
+                meaning(q.word).frame(height: headingHeight); largePlay(q.word).padding(.top, 16)
                 Text(verbatim: "听音或根据释义拼写").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 12)
             }
         }
@@ -200,7 +204,12 @@ struct SessionView: View {
                     }.frame(maxWidth: .infinity).padding(.vertical, 32).frame(minHeight: geometry.size.height)
                 }
             }
-            PrimaryButton(title: "继续", height: 52) { session.continueAfterWrong() }.padding(.top, 16).padding(.bottom, 24)
+            Button { session.continueAfterWrong() } label: {
+                HStack(spacing: 10) {
+                    Text(verbatim: "继续").font(Theme.paperFont(17, weight: .medium)).tracking(2)
+                    Image(systemName: "arrow.up").font(.system(size: 13, weight: .regular))
+                }.foregroundStyle(Theme.section).frame(minWidth: 88, minHeight: 52)
+            }.buttonStyle(ReplicaPressStyle()).padding(.top, 16).padding(.bottom, 24)
         }.padding(.horizontal, 24)
     }
     private func card(_ q: Question) -> some View {
@@ -216,14 +225,18 @@ struct SessionView: View {
                     guard !turningPage else { return }
                     let raw = value.translation.height
                     let atEdge = raw > 0 && previous == nil || raw < 0 && next == nil
-                    dragDy = atEdge ? (raw < 0 ? -1 : 1) * (1 - 1 / (abs(raw) * 0.55 / height + 1)) * height : raw
+                    dragDy = atEdge ? (raw < 0 ? -1 : 1) * (1 - 1 / (abs(raw) * 0.34 / height + 1)) * height : raw
                 }.onEnded { value in
                     guard !turningPage else { return }
-                    let forward = next != nil && (value.translation.height < -height * 0.3 || value.velocity.height < -500)
-                    let backward = previous != nil && (value.translation.height > height * 0.3 || value.velocity.height > 500)
-                    guard forward || backward else { withAnimation(.spring(response: 0.32, dampingFraction: 1)) { dragDy = 0 }; return }
+                    // Need real travel so a 18pt nudge cannot turn the page, but
+                    // keep ordinary flicks (XCTest swipeUp included) decisive.
+                    let travel = value.translation.height
+                    let projected = travel + value.velocity.height * 0.22
+                    let forward = next != nil && travel < -20 && (projected < -height * 0.18 || value.velocity.height < -580)
+                    let backward = previous != nil && travel > 20 && (projected > height * 0.18 || value.velocity.height > 580)
+                    guard forward || backward else { withAnimation(reduceMotion ? nil : Motion.pageReturn) { dragDy = 0 }; return }
                     turningPage = true
-                    withAnimation(.spring(response: 0.32, dampingFraction: 1), completionCriteria: .logicallyComplete) {
+                    withAnimation(reduceMotion ? nil : Motion.pageTurn, completionCriteria: .removed) {
                         dragDy = forward ? -height : height
                     } completion: {
                         if forward { nextCard(q) } else { session.back() }
@@ -236,19 +249,19 @@ struct SessionView: View {
         }
     }
     private func cardPage(_ word: Word, animated: Bool) -> some View {
-        FlutterColumn {
-            Color.clear.flutterFlex(2.7)
-            VStack(spacing: 0) {
-                wordTitle(word, identifier: animated ? "question-prompt" : "adjacent-word")
-                Color.clear.frame(height: 12)
-                if !word.phonetic.isEmpty { Text(verbatim: word.phonetic).font(Theme.paperFont(15.7)).foregroundStyle(Theme.muted) }
-                Button { model.speak(word) } label: { MIcon(name: "volume_up_outlined", size: 20).foregroundStyle(Theme.primary).frame(width: 44, height: 44).background(Theme.primary.opacity(0.1), in: Circle()) }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音").padding(.top, 8)
-                if !word.pos.isEmpty { Text(verbatim: word.pos).font(Theme.paperFont(13)).foregroundStyle(Theme.subtle).padding(.top, 8) }
-                VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: Learning.displayMeaning($0)).font(Theme.paperFont(18, weight: .medium)).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
-                example(word, top: 20)
-            }.frame(maxWidth: .infinity)
-            Color.clear.flutterFlex(3.3)
-            Color.clear.frame(height: 6)
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: geometry.size.height * 0.14)
+                    wordTitle(word, identifier: animated ? "question-prompt" : "adjacent-word").frame(height: headingHeight)
+                    Color.clear.frame(height: 12)
+                    if !word.phonetic.isEmpty { Text(verbatim: word.phonetic).font(Theme.paperFont(15.7)).foregroundStyle(Theme.muted) }
+                    Button { model.speak(word) } label: { MIcon(name: "volume_up_outlined", size: 20).foregroundStyle(Theme.primary).frame(width: 44, height: 44).background(Theme.primary.opacity(0.1), in: Circle()) }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音").padding(.top, 8)
+                    if !word.pos.isEmpty { Text(verbatim: word.pos).font(Theme.paperFont(13)).foregroundStyle(Theme.subtle).padding(.top, 8) }
+                    VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: Learning.displayMeaning($0)).font(Theme.paperFont(18, weight: .medium)).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
+                    example(word, top: 20)
+                }.frame(maxWidth: .infinity)
+            }.scrollDisabled(true)
         }.padding(.horizontal, 24)
     }
     @ViewBuilder private func example(_ word: Word, top: CGFloat = 24) -> some View {
@@ -256,15 +269,14 @@ struct SessionView: View {
             PaperCard(padding: 16) { VStack(alignment: .leading, spacing: 8) { Text(verbatim: word.exampleEn).font(Theme.serif(14, bold: false)).lineSpacing(6); if !word.exampleCn.isEmpty { Text(verbatim: word.exampleCn).font(Theme.paperFont(13)).foregroundStyle(Theme.muted).lineSpacing(5) } } }.padding(.top, top)
         }
     }
-    // Feedback stays inside the ink range: sage for right, a muted brick for wrong.
-    // The bright traffic-light greens and reds belong to no page of this book.
-    private func optionColor(_ i: Int, _ q: Question) -> Color { selected == i ? i == q.correctIndex ? Theme.familiar : Theme.danger : Theme.muted }
+    // Feedback uses the same ochre and ink as the printed page.
+    private func optionColor(_ i: Int, _ q: Question) -> Color { selected == i ? i == q.correctIndex ? Theme.section : Theme.ink : Theme.muted }
     private func choose(_ i: Int, _ q: Question) {
         guard selected == nil else { return }; selected = i
         let correct = i == q.correctIndex
         UIImpactFeedbackGenerator(style: correct ? .light : .heavy).impactOccurred()
         answerTask = Task { @MainActor in
-            if !reduceMotion { try? await Task.sleep(for: .milliseconds(correct ? 500 : 240)) }
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(correct ? 800 : 550)) }
             guard !Task.isCancelled, session.current?.id == q.id else { return }
             session.answer(correct ? (q.retry ? 3 : 4) : 0)
         }
