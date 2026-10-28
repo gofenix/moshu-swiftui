@@ -112,3 +112,19 @@ Core、App 测试本轮未重跑，之前结果见上文；学习评分源码保
 - Release 构建无警告无错误，安装并普通启动；深色与浅色各截图一张。
 
 边界：未跑全量 UI 单次连跑（分批定向覆盖同一批用例）；未做真人 VoiceOver 听读验收；未测真机签名与真实 AI 服务。
+
+
+## 2026-10-28 MOD-81 动效与反馈复验
+
+环境仍为 iPhone 18 Pro／iOS 27.0，Xcode 27.1。本次没有可用的 XcodeBuildMCP，使用 xcodebuild、simctl 与 XCTest；Debug 录屏使用独立临时目录和关闭网络音频的夹具，不触碰真实进度。
+
+- Debug build-for-testing 与 Release build 成功。仅有构建工具的 AppIntents 元数据跳过提示（无 AppIntents.framework 依赖），没有 Swift 编译错误。
+- Core 18 项、AppFlowTests 9 项通过。
+- 本次定向 UI 共 9 项分批通过：浅色完整转场、深色完整转场、五入口与错题队列、卡片回看／偏好／切书、听音与拼写、长释义换行、页脚稳定性、模式切换与纠偏流程、首张边缘／短拖不翻页／正常翻页。
+- 浅深走查均断言词头切卡片、英文题干切中文题干的 Y 中心偏差不超过 12pt；「继续」点击区宽度小于 180pt；向上翻页后确实换词，向下回看能回到前词。
+- 新边界测试初跑在合成 swipe 返回后立即读队列，早于 0.50s 动画完成，出现一次失败。改为等待词头变化后，该项单独重跑通过，最终 xcodebuild test 退出 0。其余 6 项回归在原批次通过；原失败日志保留，不把该批次退出 65 写成成功。
+- 浅／深各录制约 21s 的完整路径：四选一 ⇄ 卡片、答对、答错纠偏、继续、滑动、回看。检查了视频中间帧：主反馈使用赭／墨，题干原位淡入，选项推移，纠偏继续为文字。可阅读的压缩版通过 MOD-81 评论附件交付。
+
+复现：先按 scripts/test.sh 的参数 build-for-testing，再执行 `python3 scripts/record-transitions.py light` 与 `python3 scripts/record-transitions.py dark`。记录目录默认 artifacts，已加入忽略；录制从 t0 截图后开始，测试结束同步停止并完成视频封装。
+
+未做真机触感、真人 VoiceOver 或真实 AI 服务验收；UI 是上述定向分批结果，没有声称全量连跑。翻页手感仍需设备上人工确认。
