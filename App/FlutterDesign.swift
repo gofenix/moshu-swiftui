@@ -23,7 +23,7 @@ enum Theme {
     static let primarySoft = color(0xEEE6D8, 0x59492F)
     static let sage = color(0x60766A, 0xA2B5A8)
     static let success = color(0x16A34A)
-    static let danger = color(0xB95745)
+    static let danger = color(0xB95745, 0xE08A7A)
     static let warning = color(0xC28A2C)
     static let target = color(0xF2D96B)
     static let sageSoft = color(0xE5ECE1, 0x3A4636)

@@ -119,23 +119,37 @@ struct SessionView: View {
                                 VStack(spacing: 12) {
                                     ForEach(Array(q.options.enumerated()), id: \.offset) { i, option in
                                         Button { choose(i, q) } label: {
+                                            let isCorrect = i == q.correctIndex
+                                            let picked = selected == i
+                                            let revealed = selected != nil
+                                            let tone = feedbackTone(correct: isCorrect)
                                             HStack(spacing: 12) {
                                                 Text(verbatim: String(UnicodeScalar(65 + i)!)).font(Theme.serif(18, bold: false))
-                                                    .foregroundStyle(selected == i ? Theme.surface : Theme.ink).frame(width: 36, height: 36)
-                                                    .background(selected == i ? optionColor(i, q) : Theme.mutedSurface, in: Circle())
-                                                Text(verbatim: Learning.cjkPunctuation(option)).font(Theme.paperFont(17)).lineSpacing(4).multilineTextAlignment(.leading).foregroundStyle(selected == i ? optionColor(i, q) : Theme.ink)
+                                                    .foregroundStyle((picked || (revealed && isCorrect)) ? Theme.surface : Theme.ink)
+                                                    .frame(width: 36, height: 36)
+                                                    .background((picked || (revealed && isCorrect)) ? tone : Theme.mutedSurface, in: Circle())
+                                                Text(verbatim: Learning.cjkPunctuation(option)).font(Theme.paperFont(17)).lineSpacing(4).multilineTextAlignment(.leading)
+                                                    .foregroundStyle((picked || (revealed && isCorrect)) ? tone : Theme.ink)
                                                 Spacer(minLength: 0)
-                                                if selected == i && i == q.correctIndex { MIcon(name: "check_circle_rounded", size: 20).foregroundStyle(Theme.section) }
+                                                if revealed && isCorrect {
+                                                    MIcon(name: "check_circle_rounded", size: 20).foregroundStyle(Theme.section)
+                                                } else if picked {
+                                                    MIcon(name: "cancel_rounded", size: 20).foregroundStyle(Theme.danger)
+                                                }
                                             }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64)
                                                 .contentShape(RoundedRectangle(cornerRadius: 14))
                                                 .background {
                                                     ZStack {
                                                         PaperSurface(cornerRadius: 14)
-                                                        if selected == i { RoundedRectangle(cornerRadius: 14).fill(i == q.correctIndex ? Theme.section.opacity(0.12) : Theme.ink.opacity(0.06)) }
+                                                        if revealed && isCorrect {
+                                                            RoundedRectangle(cornerRadius: 14).fill(Theme.section.opacity(0.14))
+                                                        } else if picked {
+                                                            RoundedRectangle(cornerRadius: 14).fill(Theme.danger.opacity(0.12))
+                                                        }
                                                     }
                                                 }
-                                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected == i ? optionColor(i, q) : .clear, lineWidth: 0.8))
-                                                .opacity(selected != nil && selected != i ? 0.45 : 1)
+                                                .overlay(RoundedRectangle(cornerRadius: 14).stroke((picked || (revealed && isCorrect)) ? tone : .clear, lineWidth: 1.1))
+                                                .opacity(revealed && !picked && !isCorrect ? 0.4 : 1)
                                                 .animation(reduceMotion ? nil : Motion.selection, value: selected)
                                         }.buttonStyle(ReplicaPressStyle()).disabled(selected != nil).accessibilityIdentifier("answer-\(i)")
                                     }
@@ -269,8 +283,9 @@ struct SessionView: View {
             PaperCard(padding: 16) { VStack(alignment: .leading, spacing: 8) { Text(verbatim: word.exampleEn).font(Theme.serif(14, bold: false)).lineSpacing(6); if !word.exampleCn.isEmpty { Text(verbatim: word.exampleCn).font(Theme.paperFont(13)).foregroundStyle(Theme.muted).lineSpacing(5) } } }.padding(.top, top)
         }
     }
-    // Feedback uses the same ochre and ink as the printed page.
-    private func optionColor(_ i: Int, _ q: Question) -> Color { selected == i ? i == q.correctIndex ? Theme.section : Theme.ink : Theme.muted }
+    // Correct = ochre seal; wrong = muted brick. Same ink family, opposite temperature.
+    private func feedbackTone(correct: Bool) -> Color { correct ? Theme.section : Theme.danger }
+    private func optionColor(_ i: Int, _ q: Question) -> Color { selected == i ? feedbackTone(correct: i == q.correctIndex) : Theme.muted }
     private func choose(_ i: Int, _ q: Question) {
         guard selected == nil else { return }; selected = i
         let correct = i == q.correctIndex
