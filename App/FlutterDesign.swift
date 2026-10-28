@@ -158,6 +158,28 @@ extension View {
     }
 }
 
+// Motion follows one grammar: content moves along the page, chrome settles in place.
+// Every value here is small on purpose — paper does not bounce.
+enum Motion {
+    static let swap = Animation.spring(response: 0.34, dampingFraction: 0.92)
+    static let reveal = Animation.spring(response: 0.42, dampingFraction: 0.9)
+    static let selection = Animation.easeOut(duration: 0.22)
+    static let chrome = Animation.easeOut(duration: 0.24)
+}
+
+extension AnyTransition {
+    /// Next question rises from below while the answered one lifts away —
+    /// the same direction as a forward page turn, so choice and swipe agree.
+    static var paperForward: AnyTransition {
+        .asymmetric(insertion: .offset(y: 26).combined(with: .opacity),
+                    removal: .offset(y: -18).combined(with: .opacity))
+    }
+    /// Wrong-answer correction is the same sheet deepening, not a new screen.
+    static var paperReveal: AnyTransition {
+        .asymmetric(insertion: .scale(scale: 0.985).combined(with: .opacity), removal: .opacity)
+    }
+}
+
 struct ReplicaPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed ? 0.98 : 1).opacity(configuration.isPressed ? 0.92 : 1)

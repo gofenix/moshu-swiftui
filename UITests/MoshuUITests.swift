@@ -188,6 +188,49 @@ import XCTest
         shot("18-长释义完整换行")
     }
 
+    /// Records the switching states for design review: mode switch, correct
+    /// advance, wrong-answer correction, and the card page turn.
+    func testTransitionReviewWalkthrough() {
+        shot("t0-四选一")
+        tap("切换到卡片"); Thread.sleep(forTimeInterval: 1.2); shot("t1-卡片")
+        tap("切换到选择题"); Thread.sleep(forTimeInterval: 1.2); shot("t2-回到选择题")
+        let correct = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "answer-")).allElementsBoundByIndex
+            .first { $0.label.contains("Apache服务器") }!
+        correct.tap(); Thread.sleep(forTimeInterval: 1.5); shot("t3-答对后下一题")
+        answerWrong(); Thread.sleep(forTimeInterval: 1.0); shot("t4-纠偏页")
+        tap("继续"); Thread.sleep(forTimeInterval: 1.2); shot("t5-纠偏后")
+        tap("切换到卡片"); Thread.sleep(forTimeInterval: 1.0)
+        app.swipeUp(); Thread.sleep(forTimeInterval: 1.2); shot("t6-滑动后下一张")
+    }
+
+    func testModeSwitchAnswersAndCorrectionKeepOneFlow() {
+        let meta = app.descendants(matching: .any)["learning-meta-line"].firstMatch
+        XCTAssertTrue(meta.waitForExistence(timeout: 5))
+        XCTAssertEqual(meta.value as? String, "队列第 1 张，当前共 16 张")
+        // Quiz -> card -> quiz keeps the same word and the same footer position.
+        let frame = meta.frame
+        tap("切换到卡片")
+        XCTAssertEqual(app.staticTexts["question-prompt"].label, "ab")
+        XCTAssertEqual(meta.frame, frame)
+        tap("切换到选择题")
+        XCTAssertEqual(app.staticTexts["question-prompt"].label, "ab")
+        XCTAssertEqual(meta.frame, frame)
+        // A correct choice advances the queue without leaving a stale footer.
+        let correct = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "answer-")).allElementsBoundByIndex
+            .first { $0.label.contains("Apache服务器") }!
+        correct.tap()
+        let next = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", "第 2 张"), object: meta)
+        XCTAssertEqual(XCTWaiter().wait(for: [next], timeout: 6), .completed)
+        // A wrong choice must stop at the correction page, where the footer is gone.
+        answerWrong()
+        XCTAssertTrue(app.staticTexts["正确答案"].exists)
+        XCTAssertFalse(meta.exists, "The correction page has no queue footer")
+        tap("继续")
+        XCTAssertTrue(app.staticTexts["question-prompt"].waitForExistence(timeout: 5))
+        XCTAssertTrue(meta.waitForExistence(timeout: 5))
+        XCTAssertEqual(meta.frame, frame, "The footer must return to the same baseline")
+    }
+
     func testMetaLineRemainsStableAndClearOfAnswers() {
         let meta = app.descendants(matching: .any)["learning-meta-line"].firstMatch
         XCTAssertTrue(meta.waitForExistence(timeout: 5))

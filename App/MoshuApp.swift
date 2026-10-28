@@ -48,11 +48,13 @@ struct RootView: View {
                             VStack(spacing: 4) {
                                 Image(systemName: item.glyph).font(.system(size: 24, weight: .regular))
                                     .foregroundStyle(Theme.ink)
+                                    .symbolEffect(.bounce, value: selected)
                                     .frame(width: 64, height: 32)
-                                    .background(selected ? Theme.primary.opacity(0.12) : .clear, in: Capsule())
-                                Text(verbatim: item.rawValue).font(.system(size: 10, weight: .medium)).foregroundStyle(Theme.ink)
+                                    .background { if selected { Capsule().fill(Theme.primary.opacity(0.12)).transition(.scale(scale: 0.86).combined(with: .opacity)) } }
+                                Text(verbatim: item.rawValue).font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(selected ? Theme.ink : Theme.muted)
                             }.frame(maxWidth: .infinity).frame(height: 80).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityLabel(item.rawValue).accessibilityIdentifier("tab-" + item.id)
+                        }.buttonStyle(.plain).animation(Motion.chrome, value: model.destination).accessibilityLabel(item.rawValue).accessibilityIdentifier("tab-" + item.id)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 } }

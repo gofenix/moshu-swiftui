@@ -29,15 +29,42 @@ struct SessionView: View {
     @State private var answerTask: Task<Void, Never>?
     @FocusState private var typing: Bool
     private var cards: Bool { model.state.preferences.learningMode == "swipe" }
+    /// One key per visible state, so every switch has a decided transition
+    /// instead of the default hard swap.
+    private var stageKey: String {
+        guard let q = session.current else { return "empty" }
+        return "\(q.id)-\(session.wrong ? "correct" : "ask")"
+    }
+    /// Cards are moved by the drag gesture itself, so a question change there is
+    /// a cut — animating it again would flash the finished page turn.
+    private var stageTransition: AnyTransition {
+        if reduceMotion || cards { return .identity }
+        return session.wrong ? .paperReveal : .paperForward
+    }
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            if let q = session.current {
-                if session.wrong { wrongDetail(q) } else if cards { card(q) } else { quiz(q) }
+            ZStack {
+                if let q = session.current {
+                    if session.wrong { wrongDetail(q).transition(.opacity) }
+                    else if cards { card(q).transition(.opacity) }
+                    else { quiz(q).transition(.opacity) }
+                } else { empty.transition(.opacity) }
+            }
+            .id(stageKey)
+            .transition(stageTransition)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(reduceMotion ? nil : Motion.swap, value: stageKey)
+            .animation(reduceMotion ? nil : Motion.swap, value: cards)
+            if session.current != nil {
                 GlassIconButton(icon: cards ? "quiz_outlined" : "swipe_vertical_rounded", label: cards ? "切换到选择题" : "切换到卡片", color: Theme.muted) {
                     answerTask?.cancel(); selected = nil
                     model.commit { $0.preferences.learningMode = cards ? "quiz" : "swipe" }
-                }.padding(.trailing, 12).padding(.top, 8)
-            } else { empty }
+                }
+                .contentTransition(.symbolEffect(.replace))
+                .animation(Motion.chrome, value: cards)
+                .padding(.trailing, 12).padding(.top, 8)
+                .transition(.opacity)
+            }
         }.padding(.bottom, session.current != nil && !session.wrong ? metaClearance : 0)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) { cardMeta }
@@ -53,6 +80,7 @@ struct SessionView: View {
     @ViewBuilder private var cardMeta: some View {
         if let q = session.current, !session.wrong {
             CardMetaLine(label: model.state.reviews[q.word.id]?.mastery ?? "新词", position: session.index + 1, total: session.questions.count)
+                .animation(Motion.swap, value: session.index)
                 .allowsHitTesting(false)
         }
     }
@@ -106,6 +134,7 @@ struct SessionView: View {
                                         }
                                         .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected == i ? optionColor(i, q) : .clear, lineWidth: 0.8))
                                         .opacity(selected != nil && selected != i ? 0.45 : 1)
+                                        .animation(Motion.selection, value: selected)
                                 }.buttonStyle(ReplicaPressStyle()).disabled(selected != nil).accessibilityIdentifier("answer-\(i)")
                             }
                         }
@@ -161,7 +190,7 @@ struct SessionView: View {
                         wordTitle(q.word)
                         Text(verbatim: [q.word.phonetic, q.word.pos].filter { !$0.isEmpty }.joined(separator: "  ·  ")).font(Theme.paperFont(15)).foregroundStyle(Theme.muted).padding(.top, 8)
                         play(q.word).padding(.top, 8)
-                        Text(verbatim: "正确答案").font(.system(size: 12, weight: .semibold)).tracking(1).foregroundStyle(Theme.success).padding(.top, 24)
+                        Text(verbatim: "正确答案").font(Theme.paperFont(12, weight: .semibold)).tracking(2.4).foregroundStyle(Theme.section).padding(.top, 24)
                         Text(verbatim: Learning.displayMeaning(q.word.translation)).font(Theme.paperFont(18, weight: .medium)).lineSpacing(7).multilineTextAlignment(.center).padding(.top, 8)
                         example(q.word)
                         HStack(spacing: 16) {
@@ -227,7 +256,9 @@ struct SessionView: View {
             PaperCard(padding: 16) { VStack(alignment: .leading, spacing: 8) { Text(verbatim: word.exampleEn).font(Theme.serif(14, bold: false)).lineSpacing(6); if !word.exampleCn.isEmpty { Text(verbatim: word.exampleCn).font(Theme.paperFont(13)).foregroundStyle(Theme.muted).lineSpacing(5) } } }.padding(.top, top)
         }
     }
-    private func optionColor(_ i: Int, _ q: Question) -> Color { selected == i ? i == q.correctIndex ? Theme.success : Theme.danger : Theme.muted }
+    // Feedback stays inside the ink range: sage for right, a muted brick for wrong.
+    // The bright traffic-light greens and reds belong to no page of this book.
+    private func optionColor(_ i: Int, _ q: Question) -> Color { selected == i ? i == q.correctIndex ? Theme.familiar : Theme.danger : Theme.muted }
     private func choose(_ i: Int, _ q: Question) {
         guard selected == nil else { return }; selected = i
         let correct = i == q.correctIndex
@@ -263,6 +294,8 @@ private struct CardMetaLine: View {
                 .monospacedDigit()
                 .tracking(0.6)
                 .foregroundStyle(contrast == .increased ? Theme.ink : Theme.subtle)
+                // The queue number slides, it never blinks: digits roll like a page counter.
+                .contentTransition(.numericText())
         }
         .padding(.bottom, 10)
         // Refresh the UIKit variable-font instance when Dynamic Type changes.
