@@ -104,32 +104,26 @@ struct BottomChrome<Content: View>: View {
     }
 }
 
-// Content gets a quiet paper frost, not another Liquid Glass navigation layer.
-// All decorations are backgrounds so they cannot wash out text or capture taps.
+// Content layer stays paper: no material, so a card never reads as a second
+// sheet of glass floating over the page. Depth is one soft shadow plus a
+// hairline edge, which is what a printed card on paper actually looks like.
 struct PaperSurface: View {
     var cornerRadius: CGFloat = 20
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.displayScale) private var displayScale
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: cornerRadius) }
     var body: some View {
-        Group {
-            if !reduceTransparency, contrast != .increased {
-                ZStack {
-                    Rectangle().fill(.ultraThinMaterial)
-                    Theme.card.opacity(scheme == .dark ? 0.68 : 0.5)
-                    PaperFibers(opacity: scheme == .dark ? 0.1 : 0.48)
-                    LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.025 : 0.13), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
-                }.clipShape(shape)
-                    .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.28 : 0.95), .white.opacity(0.1), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 1 / displayScale))
-                    .shadow(color: Theme.color(0x514839, 0x000000).opacity(scheme == .dark ? 0.24 : 0.1), radius: 2, x: 0, y: 2)
-                    .shadow(color: Theme.color(0x584A36, 0x000000).opacity(scheme == .dark ? 0.22 : 0.075), radius: 16, x: 0, y: 8)
-            } else {
-                shape.fill(Theme.card)
-                    .overlay(shape.strokeBorder(contrast == .increased ? Theme.ink.opacity(0.55) : Theme.divider, lineWidth: 0.8))
-            }
-        }.allowsHitTesting(false).accessibilityHidden(true)
+        ZStack {
+            shape.fill(Theme.card)
+            PaperFibers(opacity: scheme == .dark ? 0.1 : 0.42).clipShape(shape)
+                .opacity(contrast == .increased ? 0 : 1)
+            LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.02 : 0.1), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .clipShape(shape)
+        }
+        .overlay(shape.strokeBorder(contrast == .increased ? Theme.ink.opacity(0.55) : Theme.divider.opacity(scheme == .dark ? 1 : 0.7), lineWidth: 1 / displayScale))
+        .shadow(color: Theme.color(0x584A36, 0x000000).opacity(scheme == .dark ? 0.22 : 0.07), radius: 12, x: 0, y: 6)
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 

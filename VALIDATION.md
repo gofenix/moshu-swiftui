@@ -98,3 +98,17 @@ iPhone 18 Pro 搭配 iOS 26.5 在本机设备类型定义中不成立，不能�
 Core、App 测试本轮未重跑，之前结果见上文；学习评分源码保持不变。截图来自同一 Moshu iPhone 18 Pro／iOS 27.0，UI 自动化使用隔离夹具，没有真实模型请求或学习数据写入。
 
 另外检查了页脚在深色、增强对比度、accessibility-large 字号下的可见性。页脚会随系统字号刷新真实可变字体，并保持一行；较大的题干/选项沿现有滚动区域展示，此项不代表全 App 大字号验收。最后恢复浅色、默认对比度与默认字号 large。最终 Debug、Release 构建均无警告或错误，Release 已重新安装并普通启动；真实进度、收藏、移除记录、阅读历史、词书、偏好及 AI 配置字段哈希与开工前一致。
+
+## 2026-10-28 iOS 27 基线与纸面分层
+
+按用户要求把最低部署版本从 iOS 17 提到 iOS 27，`#available(iOS 26, *)` 分支全部移除，Liquid Glass 成为唯一路径；只保留降低透明度与增强对比度的实色回退（无障碍，不是版本兼容）。`UIScreen.main` 的两处弃用警告改为 `Screen.width`。
+
+内容卡从磨砂材质改为实色纸面（纸色 + 纤维 + 1px 描边 + 一层阴影），释义与选项改用纸面衬线，新增 `Learning.displayMeaning`（全角标点、词性分行）与 `Learning.cjkPunctuation`（选项同口径，英文语境不动）。底栏去掉分隔线与手写高光。
+
+验证记录（同一 Moshu iPhone 18 Pro／iOS 27.0，UDID `CE06378C-DC9D-4468-A4A2-EB24F2D0ECCD`，Xcode 27.1）：
+
+- `swift test --package-path Core`：18 项通过，含新增 `displayMeaningKeepsSensesAndUsesCJKPunctuation`。
+- UI 测试分三批定向执行，10 项全部通过：五入口与错题队列、图表与清理确认、页脚稳定性、长释义换行、减弱透明度回退、词书分类与设置可达性、生成阅读、卡片回看与词书切换、听音与拼写、AI 配置校验与放弃。长释义断言按新文案（全角、词性分行）更新后通过。
+- Release 构建无警告无错误，安装并普通启动；深色与浅色各截图一张。
+
+边界：未跑全量 UI 单次连跑（分批定向覆盖同一批用例）；未做真人 VoiceOver 听读验收；未测真机签名与真实 AI 服务。

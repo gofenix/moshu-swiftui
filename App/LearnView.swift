@@ -59,8 +59,8 @@ struct SessionView: View {
     private var empty: some View {
         VStack(spacing: 0) {
             MIcon(name: "inbox_outlined", size: 38).foregroundStyle(Theme.subtle)
-            Text(verbatim: "当前没有待学单词").font(.system(size: 20, weight: .bold)).padding(.top, 16)
-            Text(verbatim: "可以去阅读巩固，或选择其他词书").font(.system(size: 14)).foregroundStyle(Theme.muted).padding(.top, 8)
+            Text(verbatim: "当前没有待学单词").font(Theme.paperFont(20, weight: .semibold)).padding(.top, 16)
+            Text(verbatim: "可以去阅读巩固，或选择其他词书").font(Theme.paperFont(14)).foregroundStyle(Theme.muted).padding(.top, 8)
             HStack(spacing: 12) {
                 OutlineButton(title: "去阅读", icon: "menu_book_outlined") { model.destination = .reading }
                 PrimaryButton(title: "选择词书", icon: "library_books_outlined") { model.destination = .books }
@@ -93,7 +93,7 @@ struct SessionView: View {
                                         Text(verbatim: String(UnicodeScalar(65 + i)!)).font(Theme.serif(18, bold: false))
                                             .foregroundStyle(selected == i ? Color.white : Theme.ink).frame(width: 36, height: 36)
                                             .background(selected == i ? optionColor(i, q) : Theme.mutedSurface, in: Circle())
-                                        Text(verbatim: option).font(Theme.paperFont(17)).lineSpacing(4).multilineTextAlignment(.leading).foregroundStyle(selected == i ? optionColor(i, q) : Theme.ink)
+                                        Text(verbatim: Learning.cjkPunctuation(option)).font(Theme.paperFont(17)).lineSpacing(4).multilineTextAlignment(.leading).foregroundStyle(selected == i ? optionColor(i, q) : Theme.ink)
                                         Spacer(minLength: 0)
                                         if selected == i && i == q.correctIndex { MIcon(name: "check_circle_rounded", size: 20).foregroundStyle(Theme.success) }
                                     }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64)
@@ -123,17 +123,17 @@ struct SessionView: View {
                         .lineLimit(1).minimumScaleFactor(0.3).accessibilityIdentifier("question-prompt")
                     play(q.word)
                 }.frame(maxWidth: .infinity)
-                Text(verbatim: q.word.phonetic).font(.system(size: min(16, max(12, Theme.fittedSize(q.word.word) * 0.28)))).foregroundStyle(Theme.muted).padding(.top, 12)
+                Text(verbatim: q.word.phonetic).font(Theme.paperFont(min(16, max(12, Theme.fittedSize(q.word.word) * 0.28)))).foregroundStyle(Theme.muted).padding(.top, 12)
                 Text(verbatim: "最符合该单词意思的是？").font(Theme.paperFont(16)).foregroundStyle(Theme.ink).padding(.top, 20)
             }
         case .word:
-            VStack(spacing: 12) { meaning(q.word); Text(verbatim: "选择对应的英文").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.subtle) }
+            VStack(spacing: 12) { meaning(q.word); Text(verbatim: "选择对应的英文").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.subtle) }
         case .listening:
-            VStack(spacing: 16) { largePlay(q.word); Text(verbatim: "点击播放发音").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.subtle) }
+            VStack(spacing: 16) { largePlay(q.word); Text(verbatim: "点击播放发音").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.subtle) }
         case .spelling:
             VStack(spacing: 0) {
                 meaning(q.word); largePlay(q.word).padding(.top, 16)
-                Text(verbatim: "听音或根据释义拼写").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 12)
+                Text(verbatim: "听音或根据释义拼写").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 12)
             }
         }
     }
@@ -159,14 +159,14 @@ struct SessionView: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         wordTitle(q.word)
-                        Text(verbatim: [q.word.phonetic, q.word.pos].filter { !$0.isEmpty }.joined(separator: "  ·  ")).font(.system(size: 15)).foregroundStyle(Theme.muted).padding(.top, 8)
+                        Text(verbatim: [q.word.phonetic, q.word.pos].filter { !$0.isEmpty }.joined(separator: "  ·  ")).font(Theme.paperFont(15)).foregroundStyle(Theme.muted).padding(.top, 8)
                         play(q.word).padding(.top, 8)
                         Text(verbatim: "正确答案").font(.system(size: 12, weight: .semibold)).tracking(1).foregroundStyle(Theme.success).padding(.top, 24)
                         Text(verbatim: Learning.displayMeaning(q.word.translation)).font(Theme.paperFont(18, weight: .medium)).lineSpacing(7).multilineTextAlignment(.center).padding(.top, 8)
                         example(q.word)
                         HStack(spacing: 16) {
                             OutlineButton(title: model.state.favorites.contains(q.word.id) ? "已收藏" : "加入收藏", icon: model.state.favorites.contains(q.word.id) ? "star_rounded" : "star_outline_rounded") { model.favorite(q.word.id) }
-                            Button { removing = true } label: { HStack(spacing: 6) { MIcon(name: "delete_outline_rounded", size: 18); Text(verbatim: "移除该词").font(.system(size: 14, weight: .medium)) }.frame(minHeight: 44) }.buttonStyle(.plain).foregroundStyle(Theme.muted)
+                            Button { removing = true } label: { HStack(spacing: 6) { MIcon(name: "delete_outline_rounded", size: 18); Text(verbatim: "移除该词").font(Theme.paperFont(14, weight: .medium)) }.frame(minHeight: 44) }.buttonStyle(.plain).foregroundStyle(Theme.muted)
                         }.padding(.top, 16)
                     }.frame(maxWidth: .infinity).padding(.vertical, 32).frame(minHeight: geometry.size.height)
                 }
@@ -208,17 +208,17 @@ struct SessionView: View {
     }
     private func cardPage(_ word: Word, animated: Bool) -> some View {
         FlutterColumn {
-            Color.clear.flutterFlex(3)
+            Color.clear.flutterFlex(2.7)
             VStack(spacing: 0) {
                 wordTitle(word, identifier: animated ? "question-prompt" : "adjacent-word")
                 Color.clear.frame(height: 12)
-                if !word.phonetic.isEmpty { Text(verbatim: word.phonetic).font(.system(size: 15.7)).foregroundStyle(Theme.muted) }
+                if !word.phonetic.isEmpty { Text(verbatim: word.phonetic).font(Theme.paperFont(15.7)).foregroundStyle(Theme.muted) }
                 Button { model.speak(word) } label: { MIcon(name: "volume_up_outlined", size: 20).foregroundStyle(Theme.primary).frame(width: 44, height: 44).background(Theme.primary.opacity(0.1), in: Circle()) }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音").padding(.top, 8)
-                if !word.pos.isEmpty { Text(verbatim: word.pos).font(.system(size: 13)).foregroundStyle(Theme.subtle).padding(.top, 8) }
+                if !word.pos.isEmpty { Text(verbatim: word.pos).font(Theme.paperFont(13)).foregroundStyle(Theme.subtle).padding(.top, 8) }
                 VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: Learning.displayMeaning($0)).font(Theme.paperFont(18, weight: .medium)).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
                 example(word, top: 20)
             }.frame(maxWidth: .infinity)
-            Color.clear.flutterFlex(3)
+            Color.clear.flutterFlex(3.3)
             Color.clear.frame(height: 6)
         }.padding(.horizontal, 24)
     }

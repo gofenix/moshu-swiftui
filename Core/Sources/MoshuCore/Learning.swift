@@ -77,6 +77,16 @@ public enum Learning {
     /// punctuation, and puts each part of speech on its own line so a short
     /// final sense is not orphaned by the line breaker.
     public static func displayMeaning(_ raw: String) -> String {
+        var text = cjkPunctuation(raw)
+        let markers = ["adj.", "adv.", "n.", "v.", "vt.", "vi.", "prep.", "conj.", "pron.", "num.", "art.", "aux.", "int."]
+        for marker in markers { text = text.replacingOccurrences(of: " " + marker, with: "\n" + marker) }
+        let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return lines.isEmpty ? text : lines.joined(separator: "\n")
+    }
+
+    /// Swaps ASCII , and ; for their CJK forms only when Chinese text is next
+    /// to them, so English glosses keep their own punctuation.
+    public static func cjkPunctuation(_ raw: String) -> String {
         func isCJK(_ c: Character) -> Bool { c.unicodeScalars.contains { $0.value >= 0x4E00 && $0.value <= 0x9FFF } }
         var text = ""
         let chars = Array(raw.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -97,10 +107,7 @@ public enum Learning {
                 text.append(c)
             }
         }
-        let markers = ["adj.", "adv.", "n.", "v.", "vt.", "vi.", "prep.", "conj.", "pron.", "num.", "art.", "aux.", "int."]
-        for marker in markers { text = text.replacingOccurrences(of: " " + marker, with: "\n" + marker) }
-        let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        return lines.isEmpty ? text : lines.joined(separator: "\n")
+        return text
     }
 
     static func wordScore(_ target: String, _ candidate: String) -> Int {
