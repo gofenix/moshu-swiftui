@@ -20,6 +20,8 @@ struct LearnView: View {
 struct SessionView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric(relativeTo: .body) private var metaClearance: CGFloat = 28
     @ScaledMetric(relativeTo: .title) private var headingHeight: CGFloat = 96
     @Bindable var session: LearningSession
@@ -99,7 +101,7 @@ struct SessionView: View {
                     ZStack(alignment: .top) {
                         prompt(q).id(q.id).transition(.opacity)
                     }.frame(maxWidth: .infinity)
-                }.frame(height: max(geometry.size.height * 0.29, headingHeight + 70))
+                }.frame(height: max(geometry.size.height * 0.34, headingHeight + 110))
                 ZStack {
                     Group {
                         if q.kind == .spelling {
@@ -165,12 +167,7 @@ struct SessionView: View {
         switch q.kind {
         case .meaning:
             VStack(spacing: 0) {
-                HStack(spacing: 16) {
-                    Text(verbatim: q.word.word).font(Theme.serif(Theme.fittedSize(q.word.word), bold: false))
-                        .lineLimit(1).minimumScaleFactor(0.3).accessibilityIdentifier("question-prompt")
-                    play(q.word)
-                }.frame(maxWidth: .infinity).frame(height: headingHeight)
-                Text(verbatim: q.word.phonetic).font(Theme.paperFont(min(16, max(12, Theme.fittedSize(q.word.word) * 0.28)))).foregroundStyle(Theme.muted).padding(.top, 12)
+                wordHeader(q.word)
                 Text(verbatim: "最符合该单词意思的是？").font(Theme.paperFont(16)).foregroundStyle(Theme.ink).padding(.top, 20)
             }
         case .word:
@@ -188,6 +185,49 @@ struct SessionView: View {
         Text(verbatim: word.word).font(Theme.serif(Theme.fittedSize(word.word))).tracking(-Theme.fittedSize(word.word) * 0.021)
             .lineLimit(1).minimumScaleFactor(0.3).frame(maxWidth: .infinity).accessibilityIdentifier(identifier)
     }
+    /// Shared optical header: word → phonetic → play. Quiz, card, and reveal keep this stack fixed.
+    private func wordHeader(_ word: Word, identifier: String = "question-prompt") -> some View {
+        VStack(spacing: 0) {
+            wordTitle(word, identifier: identifier).frame(height: headingHeight * 0.62, alignment: .bottom)
+            if !word.phonetic.isEmpty {
+                Text(verbatim: word.phonetic)
+                    .font(Theme.paperFont(15))
+                    .foregroundStyle(Theme.muted)
+                    .padding(.top, 8)
+            }
+            play(word).padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity)
+    }
+    /// Control-layer advance: glass capsule over the paper, not another body sentence.
+    private var continueControl: some View {
+        Group {
+            if !reduceTransparency, contrast != .increased {
+                Button { session.continueAfterWrong() } label: {
+                    Text(verbatim: "继续")
+                        .font(Theme.paperFont(17, weight: .semibold))
+                        .tracking(2)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 52)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+            } else {
+                Button { session.continueAfterWrong() } label: {
+                    Text(verbatim: "继续")
+                        .font(Theme.paperFont(17, weight: .semibold))
+                        .tracking(2)
+                        .foregroundStyle(Theme.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 52)
+                        .chromeSurface(in: Capsule(), interactive: true, tintOpacity: 0.06)
+                }
+                .buttonStyle(ReplicaPressStyle())
+            }
+        }
+        .accessibilityLabel("继续")
+        .accessibilityIdentifier("continue-after-wrong")
+    }
     private func meaning(_ word: Word) -> some View {
         let text = Learning.displayMeaning(word.translation)
         return Text(verbatim: text).font(Theme.paperFont(Theme.fittedSize(text, base: 26, reference: 12), weight: .medium)).lineSpacing(8)
@@ -202,29 +242,18 @@ struct SessionView: View {
     }
     private func wrongDetail(_ q: Question) -> some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
             VStack(spacing: 0) {
-                wordTitle(q.word)
-                Text(verbatim: [q.word.phonetic, q.word.pos].filter { !$0.isEmpty }.joined(separator: "  ·  "))
-                    .font(Theme.paperFont(15)).foregroundStyle(Theme.muted).padding(.top, 8)
-                play(q.word).padding(.top, 8)
-                Text(verbatim: "刚才选错")
-                    .font(Theme.paperFont(12, weight: .semibold)).tracking(2.4)
-                    .foregroundStyle(Theme.danger)
-                    .padding(.top, 28)
-                    .accessibilityIdentifier("missed-label")
-                Text(verbatim: "正确答案")
-                    .font(Theme.paperFont(12, weight: .semibold)).tracking(2.4)
-                    .foregroundStyle(Theme.section)
-                    .padding(.top, 10)
+                wordHeader(q.word)
+                // Quiet book page: no diagnostic banners. Miss/correct already lived on the options.
                 Text(verbatim: Learning.displayMeaning(q.word.translation))
                     .font(Theme.paperFont(18, weight: .medium)).lineSpacing(7)
-                    .multilineTextAlignment(.center).padding(.top, 8)
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 28)
+                    .accessibilityIdentifier("reveal-meaning")
                 example(q.word)
                 HStack(spacing: 0) {
-                    Button {
-                        model.favorite(q.word.id)
-                    } label: {
+                    Button { model.favorite(q.word.id) } label: {
                         Text(verbatim: model.state.favorites.contains(q.word.id) ? "已收藏" : "收藏")
                             .font(Theme.paperFont(14, weight: .medium))
                     }
@@ -239,24 +268,14 @@ struct SessionView: View {
                     .foregroundStyle(Theme.muted)
                     .accessibilityIdentifier("remove-word")
                 }
-                .padding(.top, 18)
-                // Honest tap affordance: paper text, no swipe arrow.
-                Button { session.continueAfterWrong() } label: {
-                    Text(verbatim: "继续")
-                        .font(Theme.paperFont(18, weight: .semibold))
-                        .tracking(3)
-                        .foregroundStyle(Theme.section)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                }
-                .buttonStyle(ReplicaPressStyle())
-                .padding(.top, 22)
-                .accessibilityIdentifier("continue-after-wrong")
+                .padding(.top, 20)
             }
             .frame(maxWidth: .infinity)
-            Spacer(minLength: 12)
+            Spacer(minLength: 8)
+            continueControl
+                .padding(.bottom, 12)
         }
         .padding(.horizontal, 24)
-        .padding(.bottom, 8)
     }
 
     private func card(_ q: Question) -> some View {
@@ -300,11 +319,8 @@ struct SessionView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: geometry.size.height * 0.14)
-                    wordTitle(word, identifier: animated ? "question-prompt" : "adjacent-word").frame(height: headingHeight)
-                    Color.clear.frame(height: 12)
-                    if !word.phonetic.isEmpty { Text(verbatim: word.phonetic).font(Theme.paperFont(15.7)).foregroundStyle(Theme.muted) }
-                    Button { model.speak(word) } label: { MIcon(name: "volume_up_outlined", size: 20).foregroundStyle(Theme.primary).frame(width: 44, height: 44).background(Theme.primary.opacity(0.1), in: Circle()) }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音").padding(.top, 8)
-                    if !word.pos.isEmpty { Text(verbatim: word.pos).font(Theme.paperFont(13)).foregroundStyle(Theme.subtle).padding(.top, 8) }
+                    wordHeader(word, identifier: animated ? "question-prompt" : "adjacent-word")
+                    if !word.pos.isEmpty { Text(verbatim: word.pos).font(Theme.paperFont(13)).foregroundStyle(Theme.subtle).padding(.top, 10) }
                     VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: Learning.displayMeaning($0)).font(Theme.paperFont(18, weight: .medium)).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
                     example(word, top: 20)
                 }.frame(maxWidth: .infinity)
@@ -324,7 +340,7 @@ struct SessionView: View {
         let correct = i == q.correctIndex
         UIImpactFeedbackGenerator(style: correct ? .light : .heavy).impactOccurred()
         answerTask = Task { @MainActor in
-            if !reduceMotion { try? await Task.sleep(for: .milliseconds(correct ? 800 : 550)) }
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(correct ? 480 : 320)) }
             guard !Task.isCancelled, session.current?.id == q.id else { return }
             session.answer(correct ? (q.retry ? 3 : 4) : 0)
         }
