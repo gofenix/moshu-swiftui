@@ -16,3 +16,10 @@ AI 费用与数据处理由用户选择的服务商决定。API Key 存入 iOS �
 
 界面 API 参考：Apple “Build a SwiftUI app with the new design”, WWDC25
 https://developer.apple.com/videos/play/wwdc2025/323/
+
+语境例句（Resources/contexts/*.json）：Tatoeba 英中平行句对
+https://tatoeba.org/  许可证 CC BY 2.0 FR https://creativecommons.org/licenses/by/2.0/fr/
+构建时由 tools/contexts/build_contexts.py 离线生成；每条线索的 ref 字段
+（tatoeba:<sentence-id>）保留原句编号以满足署名要求。
+繁简转换表 tools/contexts/data/opencc/：OpenCC 项目，Apache-2.0，
+仅在构建脚本中使用，不进入 app 包。
