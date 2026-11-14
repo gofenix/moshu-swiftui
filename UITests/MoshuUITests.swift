@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 @MainActor final class MoshuUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -10,6 +11,25 @@ import XCTest
     }
     override func tearDown() async throws { app.terminate() }
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+    private func assertPaperAppearance(dark: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        guard let image = app.screenshot().image.cgImage else {
+            XCTFail("Screenshot must contain image data", file: file, line: line)
+            return
+        }
+        let scale = CGFloat(image.width) / app.frame.width
+        // Sample the unobstructed paper inside the app, below the status bar.
+        guard let sample = image.cropping(to: CGRect(x: 8 * scale, y: 100 * scale, width: 1, height: 1)) else {
+            XCTFail("Paper sample must be inside the screenshot", file: file, line: line)
+            return
+        }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        XCTAssertEqual(pixel[0] < 128, dark, "Rendered paper must match the requested appearance", file: file, line: line)
+    }
     private func tap(_ name: String) { let button = app.buttons[name].firstMatch; XCTAssertTrue(button.waitForExistence(timeout: 5), name); if !button.isHittable { app.swipeUp() }; button.tap() }
     private func tab(_ name: String) { tap("tab-" + name) }
     private func answerWrong(correctLabel: String = "Apache服务器") {
@@ -109,13 +129,14 @@ import XCTest
     func testPaperChromeStatisticsSelectionAndClearCancellation() {
         for name in ["单词", "阅读", "图表", "词书", "设置"] {
             let button = app.buttons["tab-" + name]
-            XCTAssertEqual(button.frame.height, 80, accuracy: 1)
+            XCTAssertEqual(button.frame.height, 72, accuracy: 1)
             XCTAssertLessThan(button.frame.maxY, app.frame.maxY - 20, "Footer content must exclude the home-indicator area")
         }
         tab("图表")
         XCTAssertFalse(app.buttons["返回"].exists)
-        let title = app.staticTexts["page-title"].firstMatch
-        XCTAssertEqual(title.frame.midX, app.frame.midX, accuracy: 1)
+        let title = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label == %@", "page-title", "图表")).firstMatch
+        XCTAssertTrue(title.isHittable)
+        XCTAssertEqual(title.frame.minX, 24, accuracy: 1)
         let day = app.staticTexts["statistics-selected-day"]
         XCTAssertTrue(day.waitForExistence(timeout: 5))
         let latest = day.label
@@ -196,13 +217,28 @@ import XCTest
 
     /// Records the switching states for design review: mode switch, correct
     /// advance, wrong-answer correction, and the card page turn.
-    func testTransitionReviewWalkthrough() { transitionWalkthrough() }
-
-    func testDarkTransitionReviewWalkthrough() {
+    func testTransitionReviewWalkthrough() {
+        let device = XCUIDevice.shared
+        let originalAppearance = device.appearance
+        device.appearance = .light
+        defer { device.appearance = originalAppearance }
         app.terminate()
-        app.launchArguments += ["-AppleInterfaceStyle", "Dark"]
         app.launch()
         XCTAssertTrue(app.staticTexts["question-prompt"].waitForExistence(timeout: 5))
+        assertPaperAppearance(dark: false)
+        transitionWalkthrough()
+    }
+
+    func testDarkTransitionReviewWalkthrough() {
+        let device = XCUIDevice.shared
+        let originalAppearance = device.appearance
+        device.appearance = .dark
+        defer { device.appearance = originalAppearance }
+        app.terminate()
+        app.launch()
+        XCTAssertEqual(device.appearance, .dark)
+        XCTAssertTrue(app.staticTexts["question-prompt"].waitForExistence(timeout: 5))
+        assertPaperAppearance(dark: true)
         transitionWalkthrough()
     }
 

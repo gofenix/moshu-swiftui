@@ -21,7 +21,7 @@ struct BooksView: View {
                 MIcon(name: "search_rounded", size: 20).foregroundStyle(Theme.muted)
                 TextField("搜索词书或分类", text: $search).font(Theme.paperFont(16)).tracking(0.5).autocorrectionDisabled().accessibilityIdentifier("book-search")
                 if !search.isEmpty { Button { search = "" } label: { MIcon(name: "close_rounded", size: 20) }.accessibilityLabel("清空搜索") }
-            }.padding(.horizontal, 16).frame(height: 56).background(Theme.surface, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.divider, lineWidth: 0.8)).padding(.top, 24)
+            }.padding(.horizontal, 16).frame(height: 56).background(Theme.surface, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider, lineWidth: 0.8)).padding(.top, 24)
             ViewThatFits(in: .horizontal) {
                 categoryChips(horizontalPadding: 10)
                 ScrollView(.horizontal, showsIndicators: true) { categoryChips(horizontalPadding: 16).padding(.trailing, 8) }
@@ -46,10 +46,10 @@ struct BooksView: View {
             ForEach(["全部"] + categories, id: \.self) { value in
                 Button { category = value } label: {
                     Text(verbatim: value).font(Theme.paperFont(12, weight: .semibold)).foregroundStyle(category == value ? Theme.primary : Theme.muted)
-                        .fixedSize().padding(.horizontal, horizontalPadding).frame(height: 36)
-                        .background(category == value ? Theme.primarySoft : .clear, in: Capsule())
-                        .overlay(Capsule().stroke(category == value ? .clear : Theme.divider, lineWidth: 0.8))
-                }.buttonStyle(.plain).accessibilityIdentifier("category-" + value)
+                        .fixedSize().padding(.horizontal, horizontalPadding).frame(minHeight: 44)
+                        .background(category == value ? Theme.primarySoft : .clear, in: RoundedRectangle(cornerRadius: 4))
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(category == value ? .clear : Theme.divider, lineWidth: 0.8))
+                }.buttonStyle(ReplicaPressStyle()).accessibilityIdentifier("category-" + value)
                     .accessibilityAddTraits(category == value ? .isSelected : [])
             }
         }.frame(height: 44)
@@ -77,7 +77,7 @@ struct BooksView: View {
     }
     private func bookRow(_ book: Book) -> some View {
         let p = progress(book), selected = model.state.selectedVocabId == book.id
-        let tint: Color = book.category == "编程" ? Theme.primary : book.category == "考试英语" ? Theme.color(0xB4693A) : book.category == "青少年英语" ? Theme.sage : Theme.color(0xB08A3E)
+        let tint = Theme.primary
         return Button { model.select(book) } label: {
             HStack(spacing: 12) {
                 cover(book, tint: tint, width: 38, height: 46)
@@ -90,16 +90,10 @@ struct BooksView: View {
         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(book.name).accessibilityIdentifier("book-" + book.id)
     }
     private func cover(_ book: Book, tint: Color, width: CGFloat, height: CGFloat) -> some View {
-        ZStack(alignment: .bottom) {
-            Theme.surface
-            tint.opacity(0.14)
-            if contrast != .increased {
-                Image("InkMountains").resizable().scaledToFill().frame(width: width, height: height / 2).clipped().opacity(0.3)
-            }
-            Text(verbatim: String(book.name.prefix(1))).font(Theme.paperFont(width * 0.48)).foregroundStyle(Theme.ink)
-                .frame(width: width, height: height)
-        }.frame(width: width, height: height).clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(tint.opacity(0.12), lineWidth: 0.5))
+        ZStack {
+            Theme.primarySoft
+            Text(verbatim: String(book.name.prefix(1))).font(Theme.paperFont(width * 0.48, weight: .medium)).foregroundStyle(tint)
+        }.frame(width: width, height: height).clipShape(RoundedRectangle(cornerRadius: 4))
             .accessibilityHidden(true)
     }
 }

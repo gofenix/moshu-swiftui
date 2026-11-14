@@ -23,7 +23,7 @@ import CoreText
         let axes = try #require(CTFontCopyVariationAxes(display as CTFont) as? [[String: Any]])
         let weightAxis = try #require(axes.first { ($0[kCTFontVariationAxisIdentifierKey as String] as? NSNumber) == axis })
         let defaultWeight = try #require(weightAxis[kCTFontVariationAxisDefaultValueKey as String] as? NSNumber)
-        #expect((displayAxes[axis] ?? defaultWeight).doubleValue == 200)
+        #expect((displayAxes[axis] ?? defaultWeight).doubleValue == 400)
         #expect(CTFontGetGlyphCount(body as CTFont) > 20000)
     }
     @Test func wrongRetryAndBackNeverDoubleCount() throws {

@@ -3,6 +3,7 @@ import SwiftUI
 /// The original Text.rich uses WidgetSpan for underlined target-word buttons.
 /// Keep those spans as SwiftUI buttons, including their accessibility actions.
 struct ArticleBodyView: View {
+    @ScaledMetric(relativeTo: .body) private var fontSize: CGFloat = 18
     let text: String
     let pool: [[String: String]]
     var onWord: ([String: String]) -> Void
@@ -38,16 +39,16 @@ struct ArticleBodyView: View {
         plain(String(text[cursor...])); return result
     }
     var body: some View {
-        ArticleFlow {
+        ArticleFlow(fontSize: fontSize) {
             ForEach(tokens) { token in
                 Group {
                     if token.newline { Color.clear.frame(width: 0, height: 0) }
                     else if let entry = token.entry {
                         Button { onWord(entry) } label: {
-                            Text(verbatim: token.text).font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.ink).padding(.horizontal, 3).padding(.bottom, 5)
-                                .overlay(alignment: .bottom) { Rectangle().fill(Theme.target).frame(height: 5) }
+                            Text(verbatim: token.text).font(Theme.serif(18, bold: false)).foregroundStyle(Theme.primary).padding(.vertical, 5)
+                                .overlay(alignment: .bottom) { Rectangle().fill(Theme.primary).frame(height: 0.8) }
                         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(token.text).accessibilityHint("查看释义").accessibilityIdentifier("article-word-" + (entry["word"] ?? token.text))
-                    } else { Text(verbatim: token.text).font(.system(size: 18)).foregroundStyle(Theme.ink) }
+                    } else { Text(verbatim: token.text).font(Theme.serif(18, bold: false)).foregroundStyle(Theme.ink) }
                 }.layoutValue(key: ArticleNewline.self, value: token.newline).layoutValue(key: ArticleSpace.self, value: token.space)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -56,11 +57,12 @@ struct ArticleBodyView: View {
 private struct ArticleNewline: LayoutValueKey { static let defaultValue = false }
 private struct ArticleSpace: LayoutValueKey { static let defaultValue = false }
 private struct ArticleFlow: Layout {
-    private let lineHeight: CGFloat = 18 * 1.85
-    private let space = (" " as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 18)]).width
+    var fontSize: CGFloat
+    private var lineHeight: CGFloat { fontSize * 1.85 }
+    private var font: UIFont { UIFont(name: "Charter", size: fontSize) ?? UIFont.systemFont(ofSize: fontSize) }
+    private var space: CGFloat { (" " as NSString).size(withAttributes: [.font: font]).width }
     private func arrange(_ width: CGFloat, _ subviews: Subviews) -> (height: CGFloat, points: [CGPoint]) {
         var x: CGFloat = 0, y: CGFloat = 0, points: [CGPoint] = []
-        let font = UIFont.systemFont(ofSize: 18)
         for view in subviews {
             if view[ArticleNewline.self] { points.append(CGPoint(x: x, y: y)); x = 0; y += lineHeight; continue }
             let size = view.sizeThatFits(.unspecified)

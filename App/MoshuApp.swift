@@ -47,14 +47,12 @@ struct RootView: View {
                         Button { model.destination = item; model.audio.stop() } label: {
                             VStack(spacing: 4) {
                                 Image(systemName: item.glyph).font(.system(size: 24, weight: .regular))
-                                    .foregroundStyle(Theme.ink)
-                                    .symbolEffect(.bounce, value: selected)
-                                    .frame(width: 64, height: 32)
-                                    .background { if selected { Capsule().fill(Theme.primary.opacity(0.12)).transition(.scale(scale: 0.86).combined(with: .opacity)) } }
+                                    .foregroundStyle(selected ? Theme.primary : Theme.muted)
+                                    .frame(width: 44, height: 30)
                                 Text(verbatim: item.rawValue).font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(selected ? Theme.ink : Theme.muted)
-                            }.frame(maxWidth: .infinity).frame(height: 80).contentShape(Rectangle())
-                        }.buttonStyle(.plain).animation(Motion.chrome, value: model.destination).accessibilityLabel(item.rawValue).accessibilityIdentifier("tab-" + item.id)
+                                    .foregroundStyle(selected ? Theme.primary : Theme.muted)
+                            }.frame(maxWidth: .infinity).frame(height: 72).contentShape(Rectangle())
+                        }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(item.rawValue).accessibilityIdentifier("tab-" + item.id)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 } }
