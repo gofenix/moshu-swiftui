@@ -93,15 +93,19 @@ struct SessionView: View {
     }
     private func quiz(_ q: Question) -> some View {
         GeometryReader { geometry in
+            let compactSpelling = typing && q.kind == .spelling
+            let promptHeight = compactSpelling
+                ? max(112, geometry.size.height * 0.28)
+                : max(geometry.size.height * 0.34, headingHeight + 110)
             // Every question kind and the card share the primary line's center.
             // Supporting copy flows below it; it never changes the page anchor.
             VStack(spacing: 0) {
-                Color.clear.frame(height: geometry.size.height * 0.14)
+                Color.clear.frame(height: compactSpelling ? 80 : geometry.size.height * 0.14)
                 ScrollView {
                     ZStack(alignment: .top) {
                         prompt(q).id(q.id).transition(.opacity)
                     }.frame(maxWidth: .infinity)
-                }.frame(height: max(geometry.size.height * 0.34, headingHeight + 110))
+                }.frame(height: promptHeight)
                 ZStack {
                     Group {
                         if q.kind == .spelling {
@@ -175,9 +179,16 @@ struct SessionView: View {
         case .listening:
             VStack(spacing: 16) { largePlay(q.word).frame(height: headingHeight); Text(verbatim: "点击播放发音").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.subtle) }
         case .spelling:
-            VStack(spacing: 0) {
-                meaning(q.word).frame(height: headingHeight); largePlay(q.word).padding(.top, 16)
-                Text(verbatim: "听音或根据释义拼写").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 12)
+            if typing {
+                HStack(spacing: 8) {
+                    meaning(q.word)
+                    play(q.word)
+                }.frame(minHeight: 60)
+            } else {
+                VStack(spacing: 0) {
+                    meaning(q.word).frame(height: headingHeight); largePlay(q.word).padding(.top, 16)
+                    Text(verbatim: "听音或根据释义拼写").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 12)
+                }
             }
         }
     }
