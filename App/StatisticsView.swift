@@ -14,7 +14,7 @@ struct StatisticsView: View {
     private var due: Int { reviews.filter { ($0.dueAt ?? .distantFuture) <= Date() }.count }
     private var newToday: Int { reviews.filter { $0.firstReviewedAt.map { Calendar.current.isDateInToday($0) } == true }.count }
     private var todayMinutes: Int { model.state.studyMinutes[Codec.dayKey(Date()), default: 0] }
-    private var distribution: [(String, Int, Color)] { [("稳固", mastered, Theme.familiar), ("学习中", max(0, learned - mastered), Theme.sage.opacity(0.5)), ("待巩固", max(0, current.count - learned), Theme.primarySoft), ("未学习", max(0, total - current.count), Theme.divider)] }
+    private var distribution: [(String, Int, Color)] { [("稳固", mastered, Theme.familiar), ("学习中", max(0, learned - mastered), Theme.sage), ("待巩固", max(0, current.count - learned), Theme.color(0xB9C9DC, 0x576B85)), ("未学习", max(0, total - current.count), Theme.divider)] }
     private var values: [Int] { days.map { (minutes ? model.state.studyMinutes : model.state.activity)[Codec.dayKey($0), default: 0] } }
     private var streak: Int {
         var day = Calendar.current.startOfDay(for: Date()), count = 0
@@ -24,26 +24,35 @@ struct StatisticsView: View {
     }
     var body: some View {
         TabPage(title: "图表") {
-            SectionLabel("学习统计")
-            today.padding(.top, 16)
-            mastery.padding(.top, 16)
-            trend.padding(.top, 16)
-            rhythm.padding(.top, 16)
+            today
+            mastery.padding(.top, 24)
+            trend.padding(.top, 24)
+            rhythm.padding(.top, 24)
         }
     }
     private var today: some View {
         Button { model.destination = .learn } label: {
-            PaperCard(padding: 16) {
-                HStack(spacing: 12) {
-                    Image(systemName: "calendar").font(.system(size: 22)).foregroundStyle(Theme.ink).frame(width: 44, height: 44).background(Theme.primarySoft, in: Circle()).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: reviews.isEmpty ? "从第一个词开始" : due > 0 ? "还有 \(due) 个词该复习了" : "记忆状态很好").font(Theme.paperFont(16, weight: .semibold)).tracking(0.25).foregroundStyle(Theme.ink).frame(minHeight: 23, alignment: .leading)
-                        Text(verbatim: reviews.isEmpty ? "开始学习后，这里会记录你的掌握变化" : "今日新学 \(newToday) · 已学习 \(todayMinutes) 分钟" + (due > 0 ? " · 约 \(min(20, max(1, Int(ceil(Double(due) / 3))))) 分钟" : "")).font(Theme.paperFont(12, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 17, alignment: .leading)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    MIcon(name: "chevron_right_rounded").foregroundStyle(Theme.primary)
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    todayMetric(due, label: "待复习")
+                    todayMetric(newToday, label: "今日新学")
+                    todayMetric(todayMinutes, label: "学习分钟")
                 }
-            }
+                HStack(spacing: 8) {
+                    Text(verbatim: reviews.isEmpty ? "从第一个词开始" : due > 0 ? "还有 \(due) 个词该复习了" : "记忆状态很好")
+                        .font(Theme.paperFont(14)).foregroundStyle(Theme.muted)
+                    Spacer(minLength: 0)
+                    MIcon(name: "arrow_forward_rounded", size: 18).foregroundStyle(Theme.primary)
+                }
+                Rectangle().fill(Theme.divider).frame(height: 0.5)
+            }.padding(.vertical, 8)
         }.buttonStyle(ReplicaPressStyle())
+    }
+    private func todayMetric(_ value: Int, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: "\(value)").font(Theme.serif(34, bold: false)).monospacedDigit().foregroundStyle(Theme.primary)
+            Text(verbatim: label).font(.system(size: 12)).foregroundStyle(Theme.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
     private var mastery: some View {
         PaperCard(padding: 16) {
@@ -53,7 +62,7 @@ struct StatisticsView: View {
                         HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: "当前词书掌握").font(Theme.paperFont(17, weight: .bold)).foregroundStyle(Theme.ink).frame(minHeight: 24, alignment: .leading)
-                            Text(verbatim: model.book?.name ?? "暂无词书").font(Theme.paperFont(12, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).lineLimit(1).frame(minHeight: 17, alignment: .leading)
+                            Text(verbatim: model.book?.name ?? "暂无词书").font(Theme.paperFont(12, weight: .medium)).tracking(0.25).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).frame(minHeight: 17, alignment: .leading)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                             MIcon(name: "chevron_right_rounded").foregroundStyle(Theme.subtle)
                         }
@@ -84,7 +93,7 @@ struct StatisticsView: View {
                     Text(verbatim: "近 14 天").font(Theme.paperFont(17, weight: .bold)); Spacer()
                     HStack(spacing: 0) {
                         ForEach([false, true], id: \.self) { value in
-                            Button { minutes = value } label: { Text(verbatim: value ? "时长" : "答题数").font(Theme.paperFont(11, weight: .semibold)).foregroundStyle(minutes == value ? Color.white : Theme.muted).frame(maxWidth: .infinity).padding(.vertical, 6).background(minutes == value ? Theme.familiar : .clear, in: Capsule()) }.buttonStyle(.plain)
+                            Button { minutes = value } label: { Text(verbatim: value ? "时长" : "答题数").font(Theme.paperFont(11, weight: .semibold)).foregroundStyle(minutes == value ? Theme.paper : Theme.muted).frame(maxWidth: .infinity).padding(.vertical, 6).background(minutes == value ? Theme.familiar : .clear, in: Capsule()) }.buttonStyle(.plain)
                         }
                     }.padding(4).frame(width: 132, height: 40).background(Theme.mutedSurface, in: Capsule())
                 }

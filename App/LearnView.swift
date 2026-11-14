@@ -20,7 +20,6 @@ struct LearnView: View {
 struct SessionView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric(relativeTo: .body) private var metaClearance: CGFloat = 28
     @ScaledMetric(relativeTo: .title) private var headingHeight: CGFloat = 96
@@ -58,9 +57,15 @@ struct SessionView: View {
                 }
                 .contentTransition(.symbolEffect(.replace))
                 .animation(reduceMotion ? nil : Motion.chrome, value: cards)
-                .padding(.trailing, 12).padding(.top, 8)
+                .padding(.trailing, 24).padding(.top, 16)
                 .transition(.opacity)
             }
+        }
+        .overlay(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: "墨书").font(Theme.paperFont(28, weight: .medium))
+                Text(verbatim: model.book?.name ?? "单词").font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
+            }.padding(.leading, 24).padding(.trailing, 72).padding(.top, 12).allowsHitTesting(false)
         }.padding(.bottom, metaClearance)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .bottom) { cardMeta }
@@ -131,9 +136,9 @@ struct SessionView: View {
                                             let tone = feedbackTone(correct: isCorrect)
                                             HStack(spacing: 12) {
                                                 Text(verbatim: String(UnicodeScalar(65 + i)!)).font(Theme.serif(18, bold: false))
-                                                    .foregroundStyle((picked || (revealed && isCorrect)) ? Theme.surface : Theme.ink)
+                                                    .foregroundStyle((picked || (revealed && isCorrect)) ? Theme.paper : Theme.muted)
                                                     .frame(width: 36, height: 36)
-                                                    .background((picked || (revealed && isCorrect)) ? tone : Theme.mutedSurface, in: Circle())
+                                                    .background((picked || (revealed && isCorrect)) ? tone : Color.clear, in: RoundedRectangle(cornerRadius: 4))
                                                 Text(verbatim: Learning.cjkPunctuation(option)).font(Theme.paperFont(17)).lineSpacing(4).multilineTextAlignment(.leading)
                                                     .foregroundStyle((picked || (revealed && isCorrect)) ? tone : Theme.ink)
                                                 Spacer(minLength: 0)
@@ -143,18 +148,18 @@ struct SessionView: View {
                                                     MIcon(name: "cancel_rounded", size: 20).foregroundStyle(Theme.danger)
                                                 }
                                             }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64)
-                                                .contentShape(RoundedRectangle(cornerRadius: 14))
+                                                .contentShape(RoundedRectangle(cornerRadius: 8))
                                                 .background {
                                                     ZStack {
-                                                        PaperSurface(cornerRadius: 14)
+                                                        PaperSurface(cornerRadius: 8)
                                                         if revealed && isCorrect {
-                                                            RoundedRectangle(cornerRadius: 14).fill(Theme.section.opacity(0.14))
+                                                            RoundedRectangle(cornerRadius: 8).fill(Theme.section.opacity(0.14))
                                                         } else if picked {
-                                                            RoundedRectangle(cornerRadius: 14).fill(Theme.danger.opacity(0.12))
+                                                            RoundedRectangle(cornerRadius: 8).fill(Theme.danger.opacity(0.12))
                                                         }
                                                     }
                                                 }
-                                                .overlay(RoundedRectangle(cornerRadius: 14).stroke((picked || (revealed && isCorrect)) ? tone : .clear, lineWidth: 1.1))
+                                                .overlay(RoundedRectangle(cornerRadius: 8).stroke((picked || (revealed && isCorrect)) ? tone : .clear, lineWidth: 1.1))
                                                 .opacity(revealed && !picked && !isCorrect ? 0.4 : 1)
                                                 .animation(reduceMotion ? nil : Motion.selection, value: selected)
                                         }.buttonStyle(ReplicaPressStyle()).disabled(selected != nil).accessibilityIdentifier("answer-\(i)")
@@ -193,7 +198,7 @@ struct SessionView: View {
         }
     }
     private func wordTitle(_ word: Word, identifier: String = "question-prompt") -> some View {
-        Text(verbatim: word.word).font(Theme.serif(Theme.fittedSize(word.word))).tracking(-Theme.fittedSize(word.word) * 0.021)
+        Text(verbatim: word.word).font(Theme.serif(Theme.fittedSize(word.word, base: 48), bold: false)).tracking(-Theme.fittedSize(word.word) * 0.021)
             .lineLimit(1).minimumScaleFactor(0.3).frame(maxWidth: .infinity).accessibilityIdentifier(identifier)
     }
     /// Shared optical header: word → phonetic → play. Quiz, card, and reveal keep this stack fixed.
@@ -210,34 +215,9 @@ struct SessionView: View {
         }
         .frame(maxWidth: .infinity)
     }
-    /// Control-layer advance: glass capsule over the paper, not another body sentence.
     private var continueControl: some View {
-        Group {
-            if !reduceTransparency, contrast != .increased {
-                Button { session.continueAfterWrong() } label: {
-                    Text(verbatim: "继续")
-                        .font(Theme.paperFont(17, weight: .semibold))
-                        .tracking(2)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 52)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
-            } else {
-                Button { session.continueAfterWrong() } label: {
-                    Text(verbatim: "继续")
-                        .font(Theme.paperFont(17, weight: .semibold))
-                        .tracking(2)
-                        .foregroundStyle(Theme.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: 52)
-                        .chromeSurface(in: Capsule(), interactive: true, tintOpacity: 0.06)
-                }
-                .buttonStyle(ReplicaPressStyle())
-            }
-        }
-        .accessibilityLabel("继续")
-        .accessibilityIdentifier("continue-after-wrong")
+        PrimaryButton(title: "继续") { session.continueAfterWrong() }
+            .accessibilityIdentifier("continue-after-wrong")
     }
     private func meaning(_ word: Word) -> some View {
         let text = Learning.displayMeaning(word.translation)
@@ -343,8 +323,8 @@ struct SessionView: View {
             PaperCard(padding: 16) { VStack(alignment: .leading, spacing: 8) { Text(verbatim: word.exampleEn).font(Theme.serif(14, bold: false)).lineSpacing(6); if !word.exampleCn.isEmpty { Text(verbatim: word.exampleCn).font(Theme.paperFont(13)).foregroundStyle(Theme.muted).lineSpacing(5) } } }.padding(.top, top)
         }
     }
-    // Correct = ochre seal; wrong = muted brick. Same ink family, opposite temperature.
-    private func feedbackTone(correct: Bool) -> Color { correct ? Theme.section : Theme.danger }
+    // Ink blue confirms; a warm red plus the result icon marks a mistake.
+    private func feedbackTone(correct: Bool) -> Color { correct ? Theme.primary : Theme.danger }
     private func optionColor(_ i: Int, _ q: Question) -> Color { selected == i ? feedbackTone(correct: i == q.correctIndex) : Theme.muted }
     private func choose(_ i: Int, _ q: Question) {
         guard selected == nil else { return }; selected = i

@@ -72,7 +72,7 @@ struct SettingsRow<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(spacing: 16) {
-            MIcon(name: icon).foregroundStyle(destructive ? Theme.danger : Theme.ink).frame(width: 40, height: 40).background(color.opacity(0.1), in: Circle())
+            MIcon(name: icon, size: 22).foregroundStyle(destructive ? Theme.danger : Theme.muted).frame(width: 28, height: 40)
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: title).font(Theme.paperFont(16, weight: .semibold)).foregroundStyle(destructive ? Theme.danger : Theme.ink).tracking(0.25).frame(minHeight: 23, alignment: .leading)
                 Text(verbatim: subtitle).font(Theme.paperFont(12, weight: .medium)).foregroundStyle(Theme.muted).tracking(0.25).lineSpacing(5).lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: 17, alignment: .leading)

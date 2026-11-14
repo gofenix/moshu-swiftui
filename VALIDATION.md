@@ -112,3 +112,45 @@ Core、App 测试本轮未重跑，之前结果见上文；学习评分源码保
 - Release 构建无警告无错误，安装并普通启动；深色与浅色各截图一张。
 
 边界：未跑全量 UI 单次连跑（分批定向覆盖同一批用例）；未做真人 VoiceOver 听读验收；未测真机签名与真实 AI 服务。
+
+## 2026-11-07 · Kami 界面改版
+
+当前设计见 `DESIGN.md`。本轮在 `codex/kami-redesign` 上修改五个入口的视觉层；Core、AppModel、LearningSession、AudioService、Info.plist 和发布工程配置没有修改。
+
+### 本机验证与边界
+
+- 本机 Xcode 26.6 / iOS Simulator 26.5，无法直接运行仓库要求的 iOS 27。将代码复制到 `/tmp/moshu-kami-preview`，只在临时副本中将 Core 的平台与工程部署要求设为 iOS 26，再用 `IPHONEOS_DEPLOYMENT_TARGET=26.5` 编译和运行。原仓库仍为 iOS 27。
+- iPhone 17 Pro（402×874pt）与 iPhone 17e（390×844pt）模拟器构建成功；五个页面使用测试夹具，不读取真实学习数据、不请求真实 AI。
+- Core：`swift test --package-path Core --scratch-path /tmp/moshu-kami-core-tests`，18 项通过。
+- 应用测试 9 项通过，包括真实字体可变字重与学习队列、持久化、隔离配置。
+- UI 流程共 13 项分轮通过。首轮 11 项通过、2 项失败：拼写键盘挤占页脚、标题断言取到后台页面。修正键盘布局及当前标题定位后，失败项在 17e 上通过；阅读排版微调后再次通过生成、翻译、理解题、生词表流程；键盘布局经截图精修后再次通过听音与拼写测试。
+- 未运行会改变系统设置的 `testSystemReducedTransparencyFallback`。本轮纸面与控件均为实色。
+- 独立设置模拟器 appearance=dark 并检查真实深色截图，不能仅凭 `-AppleInterfaceStyle Dark` 的测试名视为深色验收。检查了 17e 深色学习页及 extra-extra-extra-large 字号；长选项在滚动区自然换行，页脚不与选项重叠。检查后恢复 light / large。
+- 正文 / 纸底对比度 16.72:1，浅色辅助文字 4.92:1，主按钮 11.51:1；深色辅助文字 9.57:1、主按钮 9.66:1。
+- 不包含 iOS 27 SDK 构建、真机签名、真实服务联网、App Store 发布或所有无障碍极端字号的验收。
+
+### 证据
+
+模拟器实拍及三页预览保存在：
+`/Users/fenix/.codex/visualizations/2026/11/07/01a1b63a-ac62-7c01-9626-a97f18b55815/moshu-kami/`。
+
+Xcode 测试结果：
+- 首轮：`test_sim_2026-11-07T13-51-08-512Z_pid73693_25fe4705.xcresult`。MCP 等待 300 秒超时后，底层 xcodebuild 继续完成，结果按实际日志及 xcresult 判定。
+- 两项复测：`test_sim_2026-11-07T13-59-03-450Z_pid73693_e0ad45ff.xcresult`。
+- 阅读复测：`test_sim_2026-11-07T14-00-57-599Z_pid73693_cac2db89.xcresult`。
+- 最后拼写复测：`test_sim_2026-11-07T14-02-27-761Z_pid73693_9670f242.xcresult`。
+
+以上结果位于本机 `~/Library/Developer/XcodeBuildMCP/workspaces/codeword-fd48d977d326/result-bundles/`。没有提交、推送或发布。
+
+
+## 2026-11-14 · 正式 iOS 27 环境补验
+
+- 使用用户的 `xcodes` 安装并选择 Xcode 27.2（27B52），许可与首次组件初始化已通过。旧 Xcode 26.6 已删除。
+- `xcodes runtimes install 24B8117 --architecture arm64` 完成，安装的是 iOS 27.2 正式运行时。按构建号选择，避免同名 27.2 匹配到候选版。
+- iOS 18.6、26.5 运行时与旧 iOS 设备均已清理。新版服务初始化时重新发现的 18.6 资源也已删除；最终 iOS 列表仅有 27.2。watchOS / visionOS 未纳入本轮 iOS 清理。
+- 仅保留一台 iPhone 18 Pro（iOS 27.2）用于验证，移除安装时自动创建的其他空白 iOS 设备。
+- 原仓库工程与 Core 的最低版本保持 iOS 27，未使用临时降级副本或部署版本覆盖。Xcode 27.2 SDK 的 generic simulator 构建与指定 iPhone 的 build/run 均成功，无编译诊断错误或警告。
+- 构建产物：`~/Library/Developer/Xcode/DerivedData/Moshu27Validation/Build/Products/Debug-iphonesimulator/Moshu.app`。启动参数为 `--uitesting --without-ai`，仅使用测试数据。
+- 运行截图已确认学习界面正常显示。MCP 的语义 UI 自动化会话创建超时，本轮未重跑完整 UI 流程；本次证据限于正式 27 环境的构建、安装、启动与截图。
+- 证据目录沿用本任务 `moshu-kami/`，新增 `ios27-learning.jpg` 与 `ios27-build.log`。MCP 构建日志：`~/Library/Developer/XcodeBuildMCP/workspaces/codeword-fd48d977d326/logs/build_run_sim_2026-11-14T01-16-05-090Z_pid49431_0bb5311e.log`。
+- 本次仅补充验证记录，没有修改产品源代码、提交、推送或发布。

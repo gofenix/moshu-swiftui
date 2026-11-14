@@ -109,13 +109,14 @@ import XCTest
     func testPaperChromeStatisticsSelectionAndClearCancellation() {
         for name in ["单词", "阅读", "图表", "词书", "设置"] {
             let button = app.buttons["tab-" + name]
-            XCTAssertEqual(button.frame.height, 80, accuracy: 1)
+            XCTAssertEqual(button.frame.height, 72, accuracy: 1)
             XCTAssertLessThan(button.frame.maxY, app.frame.maxY - 20, "Footer content must exclude the home-indicator area")
         }
         tab("图表")
         XCTAssertFalse(app.buttons["返回"].exists)
-        let title = app.staticTexts["page-title"].firstMatch
-        XCTAssertEqual(title.frame.midX, app.frame.midX, accuracy: 1)
+        let title = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label == %@", "page-title", "图表")).firstMatch
+        XCTAssertTrue(title.isHittable)
+        XCTAssertEqual(title.frame.minX, 24, accuracy: 1)
         let day = app.staticTexts["statistics-selected-day"]
         XCTAssertTrue(day.waitForExistence(timeout: 5))
         let latest = day.label
@@ -199,9 +200,13 @@ import XCTest
     func testTransitionReviewWalkthrough() { transitionWalkthrough() }
 
     func testDarkTransitionReviewWalkthrough() {
+        let device = XCUIDevice.shared
+        let originalAppearance = device.appearance
+        device.appearance = .dark
+        defer { device.appearance = originalAppearance }
         app.terminate()
-        app.launchArguments += ["-AppleInterfaceStyle", "Dark"]
         app.launch()
+        XCTAssertEqual(device.appearance, .dark)
         XCTAssertTrue(app.staticTexts["question-prompt"].waitForExistence(timeout: 5))
         transitionWalkthrough()
     }

@@ -37,7 +37,7 @@
 - 词书：43 本随包词书、搜索筛选、切书即学；保留原始 wordId 和旧版复习归属规则。
 - 设置：学习偏好、用户自备 AI、安全密钥存储、原版分组、单独 AI 配置页和学习数据清理。
 
-界面与原版的逐页对应见 [REPLICA.md](REPLICA.md)。
+当前界面采用 Kami 启发的暖米纸、油墨蓝与衬线排版，规范见 [DESIGN.md](DESIGN.md)。五个入口和原有学习、阅读流程保留。与旧版的功能对应见 [REPLICA.md](REPLICA.md)。
 
 原生数据是原子提交的单个 JSON。迁移方式和旧格式行为见 [MIGRATION.md](MIGRATION.md)，验证范围与未覆盖环境见 [VALIDATION.md](VALIDATION.md)。
 
