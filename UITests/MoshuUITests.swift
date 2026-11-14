@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 @MainActor final class MoshuUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -10,6 +11,25 @@ import XCTest
     }
     override func tearDown() async throws { app.terminate() }
     private func shot(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+    private func assertPaperAppearance(dark: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        guard let image = app.screenshot().image.cgImage else {
+            XCTFail("Screenshot must contain image data", file: file, line: line)
+            return
+        }
+        let scale = CGFloat(image.width) / app.frame.width
+        // Sample the unobstructed paper inside the app, below the status bar.
+        guard let sample = image.cropping(to: CGRect(x: 8 * scale, y: 100 * scale, width: 1, height: 1)) else {
+            XCTFail("Paper sample must be inside the screenshot", file: file, line: line)
+            return
+        }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        XCTAssertEqual(pixel[0] < 128, dark, "Rendered paper must match the requested appearance", file: file, line: line)
+    }
     private func tap(_ name: String) { let button = app.buttons[name].firstMatch; XCTAssertTrue(button.waitForExistence(timeout: 5), name); if !button.isHittable { app.swipeUp() }; button.tap() }
     private func tab(_ name: String) { tap("tab-" + name) }
     private func answerWrong(correctLabel: String = "Apache服务器") {
@@ -197,7 +217,17 @@ import XCTest
 
     /// Records the switching states for design review: mode switch, correct
     /// advance, wrong-answer correction, and the card page turn.
-    func testTransitionReviewWalkthrough() { transitionWalkthrough() }
+    func testTransitionReviewWalkthrough() {
+        let device = XCUIDevice.shared
+        let originalAppearance = device.appearance
+        device.appearance = .light
+        defer { device.appearance = originalAppearance }
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["question-prompt"].waitForExistence(timeout: 5))
+        assertPaperAppearance(dark: false)
+        transitionWalkthrough()
+    }
 
     func testDarkTransitionReviewWalkthrough() {
         let device = XCUIDevice.shared
@@ -208,6 +238,7 @@ import XCTest
         app.launch()
         XCTAssertEqual(device.appearance, .dark)
         XCTAssertTrue(app.staticTexts["question-prompt"].waitForExistence(timeout: 5))
+        assertPaperAppearance(dark: true)
         transitionWalkthrough()
     }
 

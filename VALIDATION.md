@@ -154,3 +154,14 @@ Xcode 测试结果：
 - 运行截图已确认学习界面正常显示。MCP 的语义 UI 自动化会话创建超时，本轮未重跑完整 UI 流程；本次证据限于正式 27 环境的构建、安装、启动与截图。
 - 证据目录沿用本任务 `moshu-kami/`，新增 `ios27-learning.jpg` 与 `ios27-build.log`。MCP 构建日志：`~/Library/Developer/XcodeBuildMCP/workspaces/codeword-fd48d977d326/logs/build_run_sim_2026-11-14T01-16-05-090Z_pid49431_0bb5311e.log`。
 - 本次仅补充验证记录，没有修改产品源代码、提交、推送或发布。
+
+## 2026-11-14 · Kami 与远端更新合并验收
+
+- Kami 五页改版与 PR #4 的离线例句资源、PR #5 的拼写键盘修复一起验证。旧设计 PR #2 的历史合入改版分支，当前界面采用 Kami 实现。历史合并前后产品代码树一致。
+- Xcode 27.2（27B52），iPhone 18 Pro，iOS 27.2（24B8117）。隔离工作树的产品代码为 `5c3c098`。
+- Core 20 项通过，应用状态 9 项和 UI E2E 14 项在同一轮 `xcodebuild test` 中全部通过。UI 覆盖五入口、纠偏与保留队列、听音拼写与键盘避让、卡片边缘手势、词书切换、AI 设置、生成阅读与翻译、理解题、生词表、图表和清理取消。
+- 截图复核发现模拟器外观设置与实际 UIKit trait 不同步。设置读为 dark，应用收到 Light，重启模拟器后恢复。深浅色走查改用设备外观 API，并新增纸面截图像素断言。在隔离副本故意保持浅色，深色像素断言失败。恢复正确设置后，两项走查复测通过，截图确认真实深色。复测仅修改测试代码，产品代码与全量验证一致。
+- Release 构建及脚本生成的 `Moshu-iPhone-Simulator.zip` 成功。Debug 应用及 Release ZIP 内全部 40 份 contexts JSON 与源码 SHA-256 一致。数据检查为 147033 条、0 问题。
+- 图表选中项深色文字改用语义纸色，对比度从 1.91:1 提高到 9.66:1。
+- 构建存在 AppIntents 元数据跳过提示，应用状态测试记录 8 条既有音频主线程性能警告。AI 与音频网络使用测试替身，真实服务、实体设备和 VoiceOver 听读验收仍未覆盖。
+- 本机证据在 `moshu-kami/combined-e2e/`，含 `full-suite.xcresult`、`appearance-guard.xcresult`、红绿测试日志、五入口截图和最终深浅色截图。Release 模拟器 ZIP 同目录保存。
