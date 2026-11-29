@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Moshu" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#141413</item>
+        <item name="android:colorAccent">#A5BEDD</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

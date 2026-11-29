@@ -1,4 +1,8 @@
-# 墨书 · SwiftUI iPhone 版
+# 墨书
+
+本仓库包含各自独立构建的 SwiftUI iPhone 版与原生 Android 版。Android 使用 Kotlin / Jetpack Compose，沿用当前 iPhone 版的 Kami 视觉、词库和学习流程。构建方式见 [Android 工程](android/README.md)。
+
+## SwiftUI iPhone 版
 
 完整复刻现有墨书移动端的 Swift/SwiftUI 实现，最低 iOS 27（跟随当前 Xcode 27.1 发布基线，不再维护旧系统分支）。底部五个入口：单词、阅读、图表、词书、设置。保留 SM-2、本地学习进度、43 本词书、发音和用户自备 AI 阅读服务。没有 Flutter、WebView 或 Dart 运行时。
 
