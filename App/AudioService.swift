@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 import MoshuCore
 
-@MainActor @Observable
+@MainActor
 final class AudioService {
     private static let configureSession = Task<Void, Never>.detached {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
@@ -13,7 +13,6 @@ final class AudioService {
     private let speech = AVSpeechSynthesizer()
     private let directory: URL
     private var generation = 0
-    private(set) var busy = false
 
     init(directory: URL) {
         self.directory = directory
@@ -24,15 +23,12 @@ final class AudioService {
         let token = generation
         Task { [player] in await player.stop(before: token) }
         speech.stopSpeaking(at: .immediate)
-        busy = false
     }
 
     func speak(_ text: String, accent: String, system: Bool) async throws {
         try Task.checkCancellation()
         stop()
         let token = generation
-        busy = !system
-        defer { if token == generation { busy = false } }
 
         do {
             let bytes = system ? nil : try await audioData(for: text, accent: accent, token: token)

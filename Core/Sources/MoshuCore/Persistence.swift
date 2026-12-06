@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct ImportPlan: Identifiable, Sendable {
@@ -24,9 +25,33 @@ public struct DiskStore: Sendable {
 
     public func save(_ state: UserState) throws {
         try Self.validate(state)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try Codec.encoder().encode(state).write(to: stateURL, options: [.atomic])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: stateURL.path)
+        let data = try Codec.encoder().encode(state)
+        let target = stateURL.path
+        let template = Array(directory.appendingPathComponent(".moshu-XXXXXX").path.utf8CString)
+        var temporary = template
+        var descriptor = mkstemp(&temporary)
+        if descriptor < 0, errno == ENOENT {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            temporary = template
+            descriptor = mkstemp(&temporary)
+        }
+        guard descriptor >= 0 else { throw Self.fileError() }
+
+        // mkstemp creates a private file. Close it before the atomic rename
+        // so every throwing step leaves the previous document untouched.
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do {
+            try file.write(contentsOf: data)
+            try file.close()
+            guard rename(temporary, target) == 0 else { throw Self.fileError() }
+        } catch {
+            unlink(temporary)
+            throw error
+        }
+    }
+
+    private static func fileError() -> POSIXError {
+        POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
 
     public func backup() throws -> URL {
@@ -56,72 +81,6 @@ public struct DiskStore: Sendable {
         }
     }
 
-    /// Copies known non-secret files first. The Flutter directory is never written to.
-    public func prepareLegacyImport(from source: URL) throws -> ImportPlan {
-        let names = ["codeword_review_state.json", "codeword_activity.json", "codeword_user_data.json", "codeword_learning_preferences.json", "codeword_articles.json"]
-        let present = names.filter { FileManager.default.fileExists(atPath: source.appendingPathComponent($0).path) }
-        guard !present.isEmpty else { throw MoshuError.message("所选文件夹中没有墨书 JSON 数据。请选择旧版文档目录。") }
-        let backupURL = try backup()
-        for name in present {
-            let file = source.appendingPathComponent(name)
-            let values = try file.resourceValues(forKeys: [.isSymbolicLinkKey, .fileSizeKey])
-            guard values.isSymbolicLink != true, (values.fileSize ?? 0) <= 50_000_000 else {
-                throw MoshuError.message("导入文件过大或为符号链接，未导入。")
-            }
-            try FileManager.default.copyItem(at: file, to: backupURL.appendingPathComponent(name))
-        }
-        func data(_ name: String) throws -> Data? {
-            guard present.contains(name) else { return nil }
-            return try Data(contentsOf: backupURL.appendingPathComponent(name))
-        }
-        var s = UserState()
-        var legacySchema = 0
-        var pendingClear = false
-        let d = Codec.decoder()
-        if let bytes = try data("codeword_review_state.json") {
-            // Legacy firstReviewedAt was added later; preserve its epoch fallback.
-            var object = try JSONSerialization.jsonObject(with: bytes) as? [String: [String: Any]]
-            guard object != nil else { throw MoshuError.message("旧进度 JSON 结构无效。") }
-            for key in object!.keys {
-                if object![key]?["firstReviewedAt"] == nil || object![key]?["firstReviewedAt"] is NSNull {
-                    if let last = object![key]?["lastReviewedAt"], !(last is NSNull) {
-                        object![key]?["firstReviewedAt"] = "1970-01-01T00:00:00Z"
-                    }
-                }
-            }
-            s.reviews = try d.decode([String: Review].self, from: JSONSerialization.data(withJSONObject: object!))
-        }
-        if let bytes = try data("codeword_activity.json") { s.activity = try d.decode([String: Int].self, from: bytes) }
-        if let bytes = try data("codeword_user_data.json") {
-            struct LegacyUser: Decodable {
-                let schemaVersion: Int?
-                let favorites: Set<String>?
-                let removed: Set<String>?
-                let openCounts: [String: Int]?
-                let studyMinutes: [String: Int]?
-                let selectedVocabId: String?
-                let pendingLearningDataClear: Bool?
-            }
-            let u = try d.decode(LegacyUser.self, from: bytes)
-            legacySchema = u.schemaVersion ?? 0
-            pendingClear = u.pendingLearningDataClear == true
-            s.favorites = u.favorites ?? []; s.removed = u.removed ?? []
-            s.openCounts = u.openCounts ?? [:]; s.studyMinutes = u.studyMinutes ?? [:]
-            s.selectedVocabId = u.selectedVocabId ?? s.selectedVocabId
-        }
-        if let bytes = try data("codeword_learning_preferences.json") { s.preferences = try d.decode(Preferences.self, from: bytes) }
-        if let bytes = try data("codeword_articles.json") { s.articles = try d.decode([Article].self, from: bytes) }
-        // Apply the Flutter v2 migration only to the backed-up import copy.
-        if legacySchema < 2 { s.reviews = [:]; s.activity = [:] }
-        s.reviews = s.reviews.filter { $0.key.hasPrefix("qwerty_") }
-        if pendingClear {
-            s.reviews = [:]; s.activity = [:]; s.favorites = []; s.removed = []
-            s.openCounts = [:]; s.studyMinutes = [:]; s.articles = []
-        }
-        try Self.validate(s)
-        return ImportPlan(incoming: s, backupURL: backupURL, files: present)
-    }
-
     public func prepareNativeImport(from source: URL) throws -> ImportPlan {
         let backupURL = try backup()
         let target = backupURL.appendingPathComponent("imported-native.json")
@@ -129,25 +88,5 @@ public struct DiskStore: Sendable {
         let incoming = try Codec.decoder().decode(UserState.self, from: Data(contentsOf: target))
         try Self.validate(incoming)
         return ImportPlan(incoming: incoming, backupURL: backupURL, files: [source.lastPathComponent])
-    }
-
-    /// Re-imports are idempotent: use latest review, maximum daily aggregates,
-    /// union of collections and article IDs. Never infer a book from a word ID:
-    /// merged books have cross-book IDs. Legacy queue prefix rules stay intact.
-    public static func merge(_ current: UserState, with incoming: UserState) -> UserState {
-        var result = current
-        for (id, review) in incoming.reviews {
-            if let old = result.reviews[id], (old.lastReviewedAt ?? .distantPast) >= (review.lastReviewedAt ?? .distantPast) { continue }
-            result.reviews[id] = review
-        }
-        result.activity.merge(incoming.activity, uniquingKeysWith: max)
-        result.studyMinutes.merge(incoming.studyMinutes, uniquingKeysWith: max)
-        result.openCounts.merge(incoming.openCounts, uniquingKeysWith: max)
-        result.favorites.formUnion(incoming.favorites); result.removed.formUnion(incoming.removed)
-        result.selectedVocabId = incoming.selectedVocabId
-        result.preferences = incoming.preferences
-        let combined = Dictionary((current.articles + incoming.articles).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        result.articles = Array(combined.values.sorted { $0.createdAt > $1.createdAt }.prefix(20))
-        return result
     }
 }

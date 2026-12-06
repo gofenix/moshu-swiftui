@@ -26,7 +26,6 @@
 	<key>UIAppFonts</key>
 	<array>
 		<string>Fonts/LibreBaskerville-Variable.ttf</string>
-		<string>Fonts/MaterialIcons-Regular.otf</string>
 		<string>Fonts/NotoSerifSC-Variable.ttf</string>
 	</array>
 	<key>UIFileSharingEnabled</key>

@@ -20,7 +20,6 @@ struct LearnView: View {
 struct SessionView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorSchemeContrast) private var contrast
     @ScaledMetric(relativeTo: .body) private var metaClearance: CGFloat = 28
     @ScaledMetric(relativeTo: .title) private var headingHeight: CGFloat = 96
     @Bindable var session: LearningSession
@@ -31,8 +30,9 @@ struct SessionView: View {
     @State private var answerTask: Task<Void, Never>?
     @FocusState private var typing: Bool
     private var cards: Bool { model.state.preferences.learningMode == "swipe" }
-    /// One key per visible state, so every switch has a decided transition
-    /// instead of the default hard swap.
+    private let paperForward = AnyTransition.asymmetric(insertion: .offset(y: 26).combined(with: .opacity),
+                                                        removal: .offset(y: -18).combined(with: .opacity))
+    private let paperReveal = AnyTransition.asymmetric(insertion: .scale(scale: 0.985).combined(with: .opacity), removal: .opacity)
     private var stageKey: String {
         guard let q = session.current else { return "empty" }
         return "\(q.id)-\(session.wrong ? "correct" : "ask")"
@@ -41,16 +41,16 @@ struct SessionView: View {
         ZStack(alignment: .topTrailing) {
             ZStack {
                 if let q = session.current {
-                    if session.wrong { wrongDetail(q).transition(reduceMotion ? .identity : .paperReveal) }
+                    if session.wrong { wrongDetail(q).transition(reduceMotion ? .identity : paperReveal) }
                     else if cards { card(q).transition(.opacity) }
                     else { quiz(q).transition(.opacity) }
                 } else { empty.transition(.opacity) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(reduceMotion || cards ? nil : session.wrong ? Motion.reveal : Motion.swap, value: stageKey)
+            .animation(reduceMotion || cards ? nil : Motion.swap, value: stageKey)
             .animation(reduceMotion ? nil : Motion.swap, value: cards)
             if session.current != nil {
-                GlassIconButton(icon: cards ? "quiz_outlined" : "swipe_vertical_rounded", label: cards ? "切换到选择题" : "切换到卡片", color: Theme.muted) {
+                GlassIconButton(icon: cards ? "questionmark.circle" : "hand.draw", label: cards ? "切换到选择题" : "切换到卡片", color: Theme.muted) {
                     guard !turningPage else { return }
                     answerTask?.cancel(); selected = nil
                     model.commit { $0.preferences.learningMode = cards ? "quiz" : "swipe" }
@@ -63,7 +63,7 @@ struct SessionView: View {
         }
         .overlay(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: "墨书").font(Theme.paperFont(28, weight: .medium))
+                paperText("墨书", 28, weight: .medium)
                 Text(verbatim: model.book?.name ?? "单词").font(.system(size: 12)).foregroundStyle(Theme.muted).lineLimit(1)
             }.padding(.leading, 24).padding(.trailing, 72).padding(.top, 12).allowsHitTesting(false)
         }.padding(.bottom, metaClearance)
@@ -87,12 +87,17 @@ struct SessionView: View {
     }
     private var empty: some View {
         VStack(spacing: 0) {
-            MIcon(name: "inbox_outlined", size: 38).foregroundStyle(Theme.subtle)
-            Text(verbatim: "当前没有待学单词").font(Theme.paperFont(20, weight: .semibold)).padding(.top, 16)
-            Text(verbatim: "可以去阅读巩固，或选择其他词书").font(Theme.paperFont(14)).foregroundStyle(Theme.muted).padding(.top, 8)
+            symbol("tray", size: 38).foregroundStyle(Theme.subtle)
+            paperText("当前没有待学单词", 20, weight: .semibold).padding(.top, 16)
+            paperText("可以去阅读巩固，或选择其他词书", 14).foregroundStyle(Theme.muted).padding(.top, 8)
             HStack(spacing: 12) {
-                OutlineButton(title: "去阅读", icon: "menu_book_outlined") { model.destination = .reading }
-                PrimaryButton(title: "选择词书", icon: "library_books_outlined") { model.destination = .books }
+                Button { model.destination = .reading } label: {
+                    HStack(spacing: 8) {
+                        symbol("book", size: 18)
+                        Text("去阅读").font(.system(size: 14, weight: .medium))
+                    }.foregroundStyle(Theme.primary).padding(.horizontal, 16).frame(minHeight: 44).paperOutline()
+                }.buttonStyle(ReplicaPressStyle())
+                PrimaryButton(title: "选择词书", icon: "books.vertical") { model.destination = .books }
             }.padding(.top, 24)
         }.padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -117,7 +122,7 @@ struct SessionView: View {
                             VStack(spacing: 12) {
                                 Spacer(minLength: 0)
                                 HStack {
-                                    MIcon(name: "keyboard_rounded").foregroundStyle(Theme.muted)
+                                    symbol("keyboard").foregroundStyle(Theme.muted)
                                     TextField("输入英文单词", text: $session.typed).multilineTextAlignment(.center).focused($typing)
                                         .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
                                         .onSubmit { submit(q) }.accessibilityIdentifier("spelling-answer")
@@ -139,25 +144,19 @@ struct SessionView: View {
                                                     .foregroundStyle((picked || (revealed && isCorrect)) ? Theme.paper : Theme.muted)
                                                     .frame(width: 36, height: 36)
                                                     .background((picked || (revealed && isCorrect)) ? tone : Color.clear, in: RoundedRectangle(cornerRadius: 4))
-                                                Text(verbatim: Learning.cjkPunctuation(option)).font(Theme.paperFont(17)).lineSpacing(4).multilineTextAlignment(.leading)
+                                                paperText(Learning.cjkPunctuation(option), 17).lineSpacing(4).multilineTextAlignment(.leading)
                                                     .foregroundStyle((picked || (revealed && isCorrect)) ? tone : Theme.ink)
                                                 Spacer(minLength: 0)
                                                 if revealed && isCorrect {
-                                                    MIcon(name: "check_circle_rounded", size: 20).foregroundStyle(Theme.section)
+                                                    symbol("checkmark.circle.fill", size: 20).foregroundStyle(Theme.primary)
                                                 } else if picked {
-                                                    MIcon(name: "cancel_rounded", size: 20).foregroundStyle(Theme.danger)
+                                                    symbol("xmark.circle.fill", size: 20).foregroundStyle(Theme.danger)
                                                 }
                                             }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64)
                                                 .contentShape(RoundedRectangle(cornerRadius: 8))
                                                 .background {
-                                                    ZStack {
-                                                        PaperSurface(cornerRadius: 8)
-                                                        if revealed && isCorrect {
-                                                            RoundedRectangle(cornerRadius: 8).fill(Theme.section.opacity(0.14))
-                                                        } else if picked {
-                                                            RoundedRectangle(cornerRadius: 8).fill(Theme.danger.opacity(0.12))
-                                                        }
-                                                    }
+                                                    let tint = revealed && isCorrect ? Theme.primary.opacity(0.14) : picked ? Theme.danger.opacity(0.12) : .clear
+                                                    PaperSurface(tint: tint)
                                                 }
                                                 .overlay(RoundedRectangle(cornerRadius: 8).stroke((picked || (revealed && isCorrect)) ? tone : .clear, lineWidth: 1.1))
                                                 .opacity(revealed && !picked && !isCorrect ? 0.4 : 1)
@@ -167,7 +166,7 @@ struct SessionView: View {
                                 }
                             }
                         }
-                    }.id(q.id).transition(reduceMotion ? .identity : .paperForward)
+                    }.id(q.id).transition(reduceMotion ? .identity : paperForward)
                 }.padding(.bottom, 24).frame(maxHeight: .infinity)
             }
         }.padding(.horizontal, 24)
@@ -177,12 +176,12 @@ struct SessionView: View {
         case .meaning:
             VStack(spacing: 0) {
                 wordHeader(q.word)
-                Text(verbatim: "最符合该单词意思的是？").font(Theme.paperFont(16)).foregroundStyle(Theme.ink).padding(.top, 20)
+                paperText("最符合该单词意思的是？", 16).foregroundStyle(Theme.ink).padding(.top, 20)
             }
         case .word:
-            VStack(spacing: 12) { meaning(q.word).frame(height: headingHeight); Text(verbatim: "选择对应的英文").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.subtle) }
+            VStack(spacing: 12) { meaning(q.word).frame(height: headingHeight); paperText("选择对应的英文", 13, weight: .medium).foregroundStyle(Theme.subtle) }
         case .listening:
-            VStack(spacing: 16) { largePlay(q.word).frame(height: headingHeight); Text(verbatim: "点击播放发音").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.subtle) }
+            VStack(spacing: 16) { largePlay(q.word).frame(height: headingHeight); paperText("点击播放发音", 13, weight: .medium).foregroundStyle(Theme.subtle) }
         case .spelling:
             if typing {
                 HStack(spacing: 8) {
@@ -192,7 +191,7 @@ struct SessionView: View {
             } else {
                 VStack(spacing: 0) {
                     meaning(q.word).frame(height: headingHeight); largePlay(q.word).padding(.top, 16)
-                    Text(verbatim: "听音或根据释义拼写").font(Theme.paperFont(13, weight: .medium)).foregroundStyle(Theme.muted).padding(.top, 12)
+                    paperText("听音或根据释义拼写", 13, weight: .medium).foregroundStyle(Theme.muted).padding(.top, 12)
                 }
             }
         }
@@ -206,8 +205,7 @@ struct SessionView: View {
         VStack(spacing: 0) {
             wordTitle(word, identifier: identifier).frame(height: headingHeight * 0.62, alignment: .bottom)
             if !word.phonetic.isEmpty {
-                Text(verbatim: word.phonetic)
-                    .font(Theme.paperFont(15))
+                paperText(word.phonetic, 15)
                     .foregroundStyle(Theme.muted)
                     .padding(.top, 8)
             }
@@ -216,19 +214,18 @@ struct SessionView: View {
         .frame(maxWidth: .infinity)
     }
     private var continueControl: some View {
-        PrimaryButton(title: "继续") { session.continueAfterWrong() }
-            .accessibilityIdentifier("continue-after-wrong")
+        PrimaryButton(title: "继续") { session.continueAfterWrong() }.accessibilityIdentifier("continue-after-wrong")
     }
     private func meaning(_ word: Word) -> some View {
         let text = Learning.displayMeaning(word.translation)
-        return Text(verbatim: text).font(Theme.paperFont(Theme.fittedSize(text, base: 26, reference: 12), weight: .medium)).lineSpacing(8)
+        return paperText(text, Theme.fittedSize(text, base: 26, reference: 12), weight: .medium).lineSpacing(8)
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("question-prompt")
     }
-    private func play(_ word: Word) -> some View { GlassIconButton(icon: "volume_up_outlined", label: "播放发音") { model.speak(word) } }
+    private func play(_ word: Word) -> some View { GlassIconButton(icon: "speaker.wave.2", label: "播放发音") { model.speak(word) } }
     private func largePlay(_ word: Word) -> some View {
         Button { model.speak(word) } label: {
-            MIcon(name: "volume_up_rounded", size: 48).foregroundStyle(Theme.primary).frame(width: 120, height: 120)
-                .chromeSurface(in: Circle(), interactive: true)
+            symbol("speaker.wave.2.fill", size: 48).foregroundStyle(Theme.primary).frame(width: 120, height: 120)
+                .chromeSurface(in: Circle())
         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音")
     }
     private func wrongDetail(_ q: Question) -> some View {
@@ -237,27 +234,17 @@ struct SessionView: View {
             VStack(spacing: 0) {
                 wordHeader(q.word)
                 // Quiet book page: no diagnostic banners. Miss/correct already lived on the options.
-                Text(verbatim: Learning.displayMeaning(q.word.translation))
-                    .font(Theme.paperFont(18, weight: .medium)).lineSpacing(7)
+                paperText(Learning.displayMeaning(q.word.translation), 18, weight: .medium).lineSpacing(7)
                     .multilineTextAlignment(.center)
                     .padding(.top, 28)
                     .accessibilityIdentifier("reveal-meaning")
                 example(q.word)
                 HStack(spacing: 0) {
-                    Button { model.favorite(q.word.id) } label: {
-                        Text(verbatim: model.state.favorites.contains(q.word.id) ? "已收藏" : "收藏")
-                            .font(Theme.paperFont(14, weight: .medium))
+                    detailAction(model.state.favorites.contains(q.word.id) ? "已收藏" : "收藏", color: Theme.primary, id: "favorite-word") {
+                        model.favorite(q.word.id)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.section)
-                    .accessibilityIdentifier("favorite-word")
-                    Text(verbatim: "  ·  ").font(Theme.paperFont(14)).foregroundStyle(Theme.subtle)
-                    Button { removing = true } label: {
-                        Text(verbatim: "移出本轮").font(Theme.paperFont(14, weight: .medium))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.muted)
-                    .accessibilityIdentifier("remove-word")
+                    paperText("  ·  ", 14).foregroundStyle(Theme.subtle)
+                    detailAction("移出本轮", color: Theme.muted, id: "remove-word") { removing = true }
                 }
                 .padding(.top, 20)
             }
@@ -267,6 +254,11 @@ struct SessionView: View {
                 .padding(.bottom, 12)
         }
         .padding(.horizontal, 24)
+    }
+
+    private func detailAction(_ title: String, color: Color, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { paperText(title, 14, weight: .medium) }
+            .buttonStyle(.plain).foregroundStyle(color).accessibilityIdentifier(id)
     }
 
     private func card(_ q: Question) -> some View {
@@ -293,7 +285,7 @@ struct SessionView: View {
                     let backward = previous != nil && travel > 20 && (projected > height * 0.18 || value.velocity.height > 580)
                     guard forward || backward else { withAnimation(reduceMotion ? nil : Motion.pageReturn) { dragDy = 0 }; return }
                     turningPage = true
-                    withAnimation(reduceMotion ? nil : Motion.pageTurn, completionCriteria: .removed) {
+                    withAnimation(reduceMotion ? nil : Motion.swap, completionCriteria: .removed) {
                         dragDy = forward ? -height : height
                     } completion: {
                         if forward { nextCard(q) } else { session.back() }
@@ -311,8 +303,8 @@ struct SessionView: View {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: geometry.size.height * 0.14)
                     wordHeader(word, identifier: animated ? "question-prompt" : "adjacent-word")
-                    if !word.pos.isEmpty { Text(verbatim: word.pos).font(Theme.paperFont(13)).foregroundStyle(Theme.subtle).padding(.top, 10) }
-                    VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { Text(verbatim: Learning.displayMeaning($0)).font(Theme.paperFont(18, weight: .medium)).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
+                    if !word.pos.isEmpty { paperText(word.pos, 13).foregroundStyle(Theme.subtle).padding(.top, 10) }
+                    VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { paperText(Learning.displayMeaning($0), 18, weight: .medium).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
                     example(word, top: 20)
                 }.frame(maxWidth: .infinity)
             }.scrollDisabled(true)
@@ -320,18 +312,20 @@ struct SessionView: View {
     }
     @ViewBuilder private func example(_ word: Word, top: CGFloat = 24) -> some View {
         if !word.exampleEn.isEmpty {
-            PaperCard(padding: 16) { VStack(alignment: .leading, spacing: 8) { Text(verbatim: word.exampleEn).font(Theme.serif(14, bold: false)).lineSpacing(6); if !word.exampleCn.isEmpty { Text(verbatim: word.exampleCn).font(Theme.paperFont(13)).foregroundStyle(Theme.muted).lineSpacing(5) } } }.padding(.top, top)
+            PaperCard(padding: 16, spacing: 8, alignment: .leading) {
+                Text(verbatim: word.exampleEn).font(Theme.serif(14, bold: false)).lineSpacing(6)
+                if !word.exampleCn.isEmpty { paperText(word.exampleCn, 13).foregroundStyle(Theme.muted).lineSpacing(5) }
+            }.padding(.top, top)
         }
     }
     // Ink blue confirms; a warm red plus the result icon marks a mistake.
     private func feedbackTone(correct: Bool) -> Color { correct ? Theme.primary : Theme.danger }
-    private func optionColor(_ i: Int, _ q: Question) -> Color { selected == i ? feedbackTone(correct: i == q.correctIndex) : Theme.muted }
     private func choose(_ i: Int, _ q: Question) {
         guard selected == nil else { return }; selected = i
         let correct = i == q.correctIndex
         UIImpactFeedbackGenerator(style: correct ? .light : .heavy).impactOccurred()
         answerTask = Task { @MainActor in
-            if !reduceMotion { try? await Task.sleep(for: .milliseconds(correct ? 480 : 320)) }
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(correct ? 120 : 100)) }
             guard !Task.isCancelled, session.current?.id == q.id else { return }
             session.answer(correct ? (q.retry ? 3 : 4) : 0)
         }
@@ -351,13 +345,11 @@ private struct CardMetaLine: View {
     private var mastered: Bool { ["认识", "熟悉"].contains(label) }
     var body: some View {
         HStack(spacing: 8) {
-            Text(verbatim: label)
-                .font(Theme.paperFont(11.5))
+            paperText(label, 11.5)
                 .tracking(1.8)
-                .foregroundStyle(contrast == .increased ? Theme.ink : mastered ? Theme.section.opacity(0.9) : Theme.muted)
-            Text(verbatim: "·").font(Theme.paperFont(11.5)).foregroundStyle(contrast == .increased ? Theme.ink : Theme.divider)
-            Text(verbatim: "\(position) / \(total)")
-                .font(Theme.paperFont(11.5))
+                .foregroundStyle(contrast == .increased ? Theme.ink : mastered ? Theme.primary.opacity(0.9) : Theme.muted)
+            paperText("·", 11.5).foregroundStyle(contrast == .increased ? Theme.ink : Theme.divider)
+            paperText("\(position) / \(total)", 11.5)
                 .monospacedDigit()
                 .tracking(0.6)
                 .foregroundStyle(contrast == .increased ? Theme.ink : Theme.subtle)

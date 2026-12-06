@@ -5,15 +5,27 @@ import LocalAuthentication
 
 @MainActor @Observable
 final class AppModel {
-    var state = UserState()
+    var state = UserState() {
+        didSet {
+            let removalsChanged = state.removed != oldValue.removed
+            if removalsChanged { poolCache = nil }
+            if removalsChanged || state.reviews != oldValue.reviews {
+                statisticsCache = nil
+            }
+        }
+    }
     var books: [Book] = []
-    var words: [Word] = []
+    private(set) var words: [Word] = [] {
+        didSet {
+            wordByID = Dictionary(words.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            poolCache = nil
+        }
+    }
+    private(set) var wordByID: [String: Word] = [:]
     var error: String?
     var notice: String?
     var locked = false
-    var loading = false
     var dataGeneration = 0
-    var audioMessage: String?
     var destination: Destination? = .learn
     var keyStored = false
     var keyMask = ""
@@ -21,6 +33,8 @@ final class AppModel {
     let audio: AudioService
     let readerClient: ReadingClient
     @ObservationIgnored private var readingWordCache: [String: [String: Word]] = [:]
+    @ObservationIgnored private var poolCache: (words: [Word], index: WordPoolIndex?)?
+    @ObservationIgnored private var statisticsCache: StudyStatistics?
     private let audioEnabled: Bool
 
     init(directory: URL? = nil, audioEnabled: Bool = true, readerClient: ReadingClient = ReadingClient()) {
@@ -32,21 +46,7 @@ final class AppModel {
         audio = AudioService(directory: root.appendingPathComponent("tts_cache", isDirectory: true))
         do {
             state = try disk.load()
-            let legacy = root.appendingPathComponent("LegacyImport", isDirectory: true)
-            let marker = root.appendingPathComponent(".legacy-import-completed")
-            if FileManager.default.fileExists(atPath: legacy.path), !FileManager.default.fileExists(atPath: marker.path) {
-                do {
-                    let plan = try disk.prepareLegacyImport(from: legacy)
-                    let merged = DiskStore.merge(state, with: plan.incoming)
-                    try disk.save(merged)
-                    state = merged
-                    try Data("1".utf8).write(to: marker, options: .atomic)
-                } catch {
-                    self.error = "旧版数据未导入，原文件和当前进度已保留。\(error.localizedDescription)"
-                }
-            }
-            keyStored = Keychain.contains(for: state.ai.baseURL)
-            keyMask = Keychain.mask(for: state.ai.baseURL)
+            refreshKeyStatus()
         } catch is DecodingError {
             do {
                 let quarantined = disk.stateURL.appendingPathExtension("corrupted-" + UUID().uuidString)
@@ -75,10 +75,41 @@ final class AppModel {
     }
 
     var book: Book? { books.first { $0.id == state.selectedVocabId } ?? books.first }
-    var available: [Word] { words.filter { !state.removed.contains($0.id) } }
-    var learned: [Word] { available.filter { state.reviews[$0.id]?.lastReviewedAt != nil } }
-    var due: [Word] { available.filter { Learning.vocabID(from: $0.id) == state.selectedVocabId && (state.reviews[$0.id]?.dueAt ?? .distantFuture) <= Date() } }
-    var todayCount: Int { state.activity[Codec.dayKey(Date()), default: 0] }
+    var available: [Word] {
+        if let poolCache { return poolCache.words }
+        let pool = state.removed.isEmpty ? words : words.filter { !state.removed.contains($0.id) }
+        poolCache = (pool, nil)
+        return pool
+    }
+
+    var questionIndex: WordPoolIndex {
+        if let index = poolCache?.index { return index }
+        let index = WordPoolIndex(available)
+        poolCache?.index = index
+        return index
+    }
+
+    var statistics: StudyStatistics {
+        // Read observable state even on a cache hit so SwiftUI tracks changes.
+        let reviews = state.reviews
+        let removed = state.removed
+        let now = Date()
+        if let statisticsCache, statisticsCache.isCurrent(at: now, in: .current) {
+            return statisticsCache
+        }
+        let snapshot = StudyStatistics(reviews: reviews, removed: removed, now: now)
+        statisticsCache = snapshot
+        return snapshot
+    }
+
+    func dueIDs(in candidates: [Word], now: Date = Date()) -> Set<String> {
+        Set(candidates.lazy.map(\.id).filter { id in
+            self.wordByID[id] != nil && !self.state.removed.contains(id)
+                && Learning.vocabID(from: id) == self.state.selectedVocabId
+                && (self.state.reviews[id]?.dueAt ?? .distantFuture) <= now
+        })
+    }
+
     var aiConfigured: Bool { !state.ai.baseURL.isEmpty && !state.ai.model.isEmpty && (state.ai.isLocal || keyStored) }
 
     func readingCandidates(limit: Int = 24, now: Date = Date()) -> [Word] {
@@ -125,14 +156,6 @@ final class AppModel {
         commit { $0.removed.insert(id) }
     }
 
-    func applyImport(_ plan: ImportPlan) {
-        if commit({ $0 = DiskStore.merge($0, with: plan.incoming) }) {
-            dataGeneration += 1
-            do { words = try Catalog.words(book?.id ?? "qwerty_coder") } catch { self.error = error.localizedDescription }
-            notice = "导入完成。原始文件和导入前进度已备份，重复导入不会累加统计。"
-        }
-    }
-
     func clearLearning() {
         do {
             _ = try disk.backup()
@@ -141,6 +164,12 @@ final class AppModel {
                 $0.openCounts = [:]; $0.articles = []
             }) { dataGeneration += 1; notice = "学习数据已清理" }
         } catch { self.error = "备份失败，未清理数据。" }
+    }
+
+    func refreshKeyStatus() {
+        let mask = Keychain.savedMask(for: state.ai.baseURL)
+        keyStored = mask != nil
+        keyMask = mask ?? "••••••••"
     }
 
     func speak(_ word: Word, system: Bool = false) {
@@ -162,7 +191,8 @@ enum Keychain {
     }
     static func load(for baseURL: String) throws -> String {
         var q = query(baseURL)
-        q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &result)
         if status == errSecItemNotFound { return "" }
@@ -171,44 +201,38 @@ enum Keychain {
         }
         return value
     }
-    static func contains(for baseURL: String) -> Bool {
-        var q = query(baseURL)
-        q[kSecReturnAttributes as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        let context = LAContext(); context.interactionNotAllowed = true
-        q[kSecUseAuthenticationContext as String] = context
-        return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
-    }
+    static func contains(for baseURL: String) -> Bool { savedMask(for: baseURL) != nil }
+    static func mask(for baseURL: String) -> String { savedMask(for: baseURL) ?? "••••••••" }
+
     static func save(_ value: String, for baseURL: String) throws {
-        if value.isEmpty { try clear(); return }
+        if value.isEmpty {
+            try delete(for: baseURL)
+            return
+        }
         let masked = value.count > 8 ? String(value.prefix(4)) + "••••" + String(value.suffix(4)) : "••••••••"
         let update: [String: Any] = [kSecValueData as String: Data(value.utf8), kSecAttrGeneric as String: Data(masked.utf8)]
         let status = SecItemUpdate(query(baseURL) as CFDictionary, update as CFDictionary)
         if status == errSecItemNotFound {
-            var q = query(baseURL)
-            q[kSecValueData as String] = Data(value.utf8)
-            q[kSecAttrGeneric as String] = Data(masked.utf8)
+            var q = query(baseURL).merging(update) { _, value in value }
             q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             guard SecItemAdd(q as CFDictionary, nil) == errSecSuccess else { throw MoshuError.message("密钥保存失败。") }
         } else if status != errSecSuccess { throw MoshuError.message("密钥保存失败。") }
     }
-    static func mask(for baseURL: String) -> String {
+    static func savedMask(for baseURL: String) -> String? {
+        let context = LAContext()
+        context.interactionNotAllowed = true
         var q = query(baseURL)
         q[kSecReturnAttributes as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
-        let context = LAContext(); context.interactionNotAllowed = true
         q[kSecUseAuthenticationContext as String] = context
         var result: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess,
-              let attributes = result as? [String: Any],
-              let data = attributes[kSecAttrGeneric as String] as? Data else { return "••••••••" }
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess else { return nil }
+        guard let data = (result as? [String: Any])?[kSecAttrGeneric as String] as? Data else { return "••••••••" }
         return String(decoding: data, as: UTF8.self)
     }
-    static func clear() throws {
-        let status = SecItemDelete(query() as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw MoshuError.message("删除密钥失败。") }
-    }
-    static func delete(for baseURL: String) throws {
+    static func clear() throws { try delete(for: nil) }
+
+    static func delete(for baseURL: String?) throws {
         let status = SecItemDelete(query(baseURL) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw MoshuError.message("删除密钥失败。") }
     }

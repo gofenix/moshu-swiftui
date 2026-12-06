@@ -1,15 +1,8 @@
 import Foundation
+import os
 
 public enum QuestionKind: String, CaseIterable, Sendable {
     case meaning, word, listening, spelling
-    public var label: String {
-        switch self {
-        case .meaning: "看单词选释义"
-        case .word: "看释义选单词"
-        case .listening: "听音选释义"
-        case .spelling: "看释义拼写"
-        }
-    }
 }
 
 public struct Question: Identifiable, Sendable {
@@ -23,6 +16,18 @@ public struct Question: Identifiable, Sendable {
 
 public enum Learning {
     public static func vocabID(from wordID: String) -> String {
+        var id = wordID
+        if let prefix = id.withUTF8({ bytes -> String? in
+            guard bytes.count >= 10, bytes.starts(with: "qwerty_".utf8) else { return nil }
+            var separator = 6
+            for i in 7..<bytes.count {
+                if bytes[i] >= 128 { return nil }
+                guard bytes[i] == 95 else { continue }
+                if i == separator + 1 { return nil }
+                separator = i
+            }
+            return separator > 6 && separator < bytes.count - 1 ? String(decoding: bytes[..<separator], as: UTF8.self) : nil
+        }) { return prefix }
         let parts = wordID.split(separator: "_")
         guard parts.count >= 3, parts[0] == "qwerty" else { return wordID }
         return parts.dropLast().joined(separator: "_")
@@ -42,90 +47,64 @@ public enum Learning {
     }
 
     public static func question(_ word: Word, kind: QuestionKind, pool: [Word], retry: Bool = false) -> Question {
+        question(word, kind: kind, index: index(for: pool), retry: retry)
+    }
+
+    private static let recentPool = OSAllocatedUnfairLock<WordPoolIndex?>(initialState: nil)
+
+    private static func index(for pool: [Word]) -> WordPoolIndex {
+        recentPool.withLock { cached in
+            if let cached, sameStorage(cached.pool, pool) { return cached }
+            let index = WordPoolIndex(pool)
+            cached = index
+            return index
+        }
+    }
+
+    public static func question(_ word: Word, kind: QuestionKind, index: @autoclosure () -> WordPoolIndex, retry: Bool = false) -> Question {
         if kind == .spelling { return Question(word: word, kind: kind, options: [], correctIndex: 0, retry: retry) }
         let useWord = kind == .word
-        let correct = useWord ? word.word : compactMeaning(word.translation)
-        var seen: Set<String> = [correct.lowercased()]
-        var best: [(String, Int)] = []
-        for other in pool where other.id != word.id {
-            let value = useWord ? other.word : compactMeaning(other.translation)
-            guard !value.isEmpty, !seen.contains(value.lowercased()) else { continue }
-            if useWord && best.count == 3 && abs(word.word.count - value.count) * 5 - 5 >= best.last!.1 { continue }
-            let score = useWord ? wordScore(word.word, value) : (word.pos.trimmingCharacters(in: .whitespaces).lowercased() == other.pos.trimmingCharacters(in: .whitespaces).lowercased() ? 0 : 80) + abs(correct.count - value.count)
-            if best.count < 3 || score < best.last!.1 {
-                best.append((value, score)); best.sort { $0.1 < $1.1 }
-                if best.count > 3 { let removed = best.removeLast(); seen.remove(removed.0.lowercased()) }
-                seen.insert(value.lowercased())
+        let index = index()
+        let target = WordPoolIndex.Entry(word)
+        let correct = useWord ? word.word : target.meaning
+        var options = [correct] + index.options(for: target, asWord: useWord)
+        if options.count < 4 {
+            let fallback = useWord ? ["input", "output", "buffer", "module", "runtime"]
+                : ["文件或数据集合", "执行操作的指令", "程序中的输入值", "系统返回的结果", "可复用的代码单元"]
+            var seen = Set(options.map { $0.lowercased() })
+            for value in fallback where options.count < 4 && seen.insert(value.lowercased()).inserted {
+                options.append(value)
             }
-        }
-        var options = [correct] + best.map(\.0)
-        for value in useWord ? ["input", "output", "buffer", "module", "runtime"] : ["文件或数据集合", "执行操作的指令", "程序中的输入值", "系统返回的结果", "可复用的代码单元"] where options.count < 4 {
-            if seen.insert(value.lowercased()).inserted { options.append(value) }
         }
         options.shuffle()
         return Question(word: word, kind: kind, options: options, correctIndex: options.firstIndex(of: correct)!, retry: retry)
     }
 
     public static func compactMeaning(_ raw: String) -> String {
-        let prefix = raw.components(separatedBy: "【")[0].trimmingCharacters(in: .whitespacesAndNewlines)
+        let prefix = raw.prefix { $0 != "【" }.trimmingCharacters(in: .whitespacesAndNewlines)
         let base = prefix.isEmpty ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : prefix
-        let first = base.components(separatedBy: CharacterSet(charactersIn: ";；")).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? base
+        let first = base.split { $0 == ";" || $0 == "；" }.lazy
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty } ?? base
         return first.count > 48 ? String(first.prefix(47)) + "…" : first
     }
 
-    /// Full meaning for reading surfaces: keeps every sense, normalizes CJK
-    /// punctuation, and puts each part of speech on its own line so a short
-    /// final sense is not orphaned by the line breaker.
     public static func displayMeaning(_ raw: String) -> String {
-        var text = cjkPunctuation(raw)
-        let markers = ["adj.", "adv.", "n.", "v.", "vt.", "vi.", "prep.", "conj.", "pron.", "num.", "art.", "aux.", "int."]
-        for marker in markers { text = text.replacingOccurrences(of: " " + marker, with: "\n" + marker) }
-        let lines = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        return lines.isEmpty ? text : lines.joined(separator: "\n")
+        let text = cjkPunctuation(raw)
+        let marked = posMarker.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "\n$1")
+        let lines = marked.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return lines.isEmpty ? marked : lines.joined(separator: "\n")
     }
 
-    /// Swaps ASCII , and ; for their CJK forms only when Chinese text is next
-    /// to them, so English glosses keep their own punctuation.
+    private static let posMarker = try! NSRegularExpression(
+        pattern: #" (adj\.|adv\.|n\.|v\.|vt\.|vi\.|prep\.|conj\.|pron\.|num\.|art\.|aux\.|int\.)"#
+    )
+    private static let cjkComma = try! NSRegularExpression(pattern: #"(?<=[一-鿿]), ?|,(?=[一-鿿])"#)
+    private static let cjkSemicolon = try! NSRegularExpression(pattern: #"(?<=[一-鿿]); ?|;(?=[一-鿿])"#)
+
     public static func cjkPunctuation(_ raw: String) -> String {
-        func isCJK(_ c: Character) -> Bool { c.unicodeScalars.contains { $0.value >= 0x4E00 && $0.value <= 0x9FFF } }
-        var text = ""
-        let chars = Array(raw.trimmingCharacters(in: .whitespacesAndNewlines))
-        var skipSpace = false
-        for (i, c) in chars.enumerated() {
-            if skipSpace, c == " " { skipSpace = false; continue }
-            skipSpace = false
-            if c == "," || c == ";" {
-                let prev = i > 0 ? chars[i - 1] : " "
-                let next = i + 1 < chars.count ? chars[i + 1] : " "
-                if isCJK(prev) || isCJK(next) {
-                    text.append(c == "," ? "，" : "；")
-                    skipSpace = true        // the ASCII comma was followed by a space
-                } else {
-                    text.append(c)
-                }
-            } else {
-                text.append(c)
-            }
+        [ (cjkComma, "，"), (cjkSemicolon, "；") ].reduce(raw.trimmingCharacters(in: .whitespacesAndNewlines)) { text, rule in
+            rule.0.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: rule.1)
         }
-        return text
-    }
-
-    static func wordScore(_ target: String, _ candidate: String) -> Int {
-        let a = target.lowercased(), b = candidate.lowercased()
-        let prefix = a.first != nil && a.first == b.first ? -3 : 0
-        let suffix = a.count > 2 && b.count > 2 && a.hasSuffix(String(b.suffix(2))) ? -2 : 0
-        return editDistance(a, b) * 4 + abs(a.count - b.count) + prefix + suffix
-    }
-
-    static func editDistance(_ a: String, _ b: String) -> Int {
-        let x = Array(a), y = Array(b)
-        var previous = Array(0...y.count)
-        for i in x.indices {
-            var current = [i + 1]
-            for j in y.indices { current.append(min(current[j] + 1, previous[j + 1] + 1, previous[j] + (x[i] == y[j] ? 0 : 1))) }
-            previous = current
-        }
-        return previous.last!
     }
 
     public static func typedCorrect(_ answer: String, word: Word) -> Bool {
@@ -138,5 +117,116 @@ public enum Learning {
         if milliseconds < 8000 { return 4 }
         if milliseconds < 18000 { return 3 }
         return 0
+    }
+}
+
+/// Retaining both arrays while comparing storage makes copy-on-write a safe cache key.
+func sameStorage<T>(_ lhs: [T], _ rhs: [T]) -> Bool {
+    lhs.withUnsafeBufferPointer { a in
+        rhs.withUnsafeBufferPointer { b in a.count == b.count && a.baseAddress == b.baseAddress }
+    }
+}
+
+public struct WordPoolIndex: Sendable {
+    struct Entry: Sendable {
+        let id: String
+        let word: String
+        let bytes: [UInt8]
+        let meaning: String
+        let pos: String
+
+        init(_ word: Word) {
+            id = word.id
+            self.word = word.word
+            bytes = Array(word.word.lowercased().utf8)
+            meaning = Learning.compactMeaning(word.translation)
+            pos = word.pos.trimmingCharacters(in: .whitespaces).lowercased()
+        }
+    }
+
+    let pool: [Word]
+    private typealias Buckets = [Int: [Entry]]
+    private let words: Buckets
+    private let wordsByPrefix: [UInt8: Buckets]
+    private let meanings: [String: [Int: [Entry]]]
+    private let allMeanings: [Int: [Entry]]
+    private let maxLength: Int
+
+    public init(_ pool: [Word]) {
+        self.pool = pool
+        let entries = pool.map(Entry.init)
+        let spellings = entries.filter { !$0.bytes.isEmpty }
+        words = Dictionary(grouping: spellings, by: \.bytes.count)
+        wordsByPrefix = Dictionary(grouping: spellings, by: { $0.bytes[0] })
+            .mapValues { Dictionary(grouping: $0, by: \.bytes.count) }
+        let defined = entries.filter { !$0.meaning.isEmpty }
+        allMeanings = Dictionary(grouping: defined, by: \.meaning.count)
+        meanings = Dictionary(grouping: defined, by: \.pos).mapValues { Dictionary(grouping: $0, by: \.meaning.count) }
+        maxLength = words.keys.max() ?? 0
+    }
+
+    func options(for target: Entry, asWord: Bool) -> [String] {
+        let answer = (asWord ? target.word : target.meaning).lowercased()
+        let length = asWord ? target.bytes.count : target.meaning.count
+        let groups = asWord ? [(wordsByPrefix[target.bytes.first ?? 0] ?? [:], 0), (words, 0)]
+            : [(meanings[target.pos] ?? [:], 0), (allMeanings, 80)]
+        var best: [(value: String, key: String, score: Int)] = []
+        // Rotate large spelling buckets per question to keep common lengths diverse.
+        let seed = target.id.utf8.reduce(UInt(0)) { ($0 &* 31) &+ UInt($1) }
+        withUnsafeTemporaryAllocation(of: Int.self, capacity: maxLength + 1) { row in
+            for (buckets, penalty) in groups where !buckets.isEmpty {
+                let maximum = asWord ? maxLength : 48
+                for delta in 0...max(length, maximum - length) {
+                    let cutoff = best.count == 3 ? best[2].score : Int.max
+                    if (asWord ? delta * 5 - 5 : delta + penalty) >= cutoff { break }
+                    for size in delta == 0 ? [length] : [length - delta, length + delta] {
+                        guard let bucket = buckets[size] else { continue }
+                        let offset = asWord ? Int(seed % UInt(bucket.count)) : 0
+                        for i in 0..<(asWord ? min(40, bucket.count) : bucket.count) {
+                            let entry = bucket[(offset + i) % bucket.count]
+                            let limit = best.count == 3 ? best[2].score : Int.max
+                            if !asWord && delta + penalty >= limit { break }
+                            let value = asWord ? entry.word : entry.meaning
+                            let key = value.lowercased()
+                            guard entry.id != target.id, key != answer, !best.contains(where: { $0.key == key }) else { continue }
+                            var score = delta + penalty
+                            if asWord {
+                                let prefix = target.bytes.first == entry.bytes.first ? 3 : 0
+                                let suffix = length > 2 && size > 2 && target.bytes.suffix(2).elementsEqual(entry.bytes.suffix(2)) ? 2 : 0
+                                let adjustment = delta - prefix - suffix
+                                let bound = limit == .max ? max(length, size) : (limit - adjustment - 1) / 4
+                                guard bound >= delta else { continue }
+                                score = Self.distance(target.bytes, entry.bytes, limit: bound, row: row) * 4 + adjustment
+                            }
+                            if score >= limit {
+                                if !asWord { break }
+                                continue
+                            }
+                            best.insert((value, key, score), at: best.firstIndex { $0.score > score } ?? best.endIndex)
+                            if best.count > 3 { best.removeLast() }
+                        }
+                    }
+                }
+            }
+        }
+        return best.map(\.value)
+    }
+
+    private static func distance(_ a: [UInt8], _ b: [UInt8], limit: Int, row: UnsafeMutableBufferPointer<Int>) -> Int {
+        for j in 0...b.count { row[j] = j }
+        for (i, byte) in a.enumerated() {
+            var diagonal = row[0]
+            row[0] = i + 1
+            var minimum = row[0]
+            for (j, other) in b.enumerated() {
+                let above = row[j + 1]
+                let next = min(row[j] + 1, above + 1, diagonal + (byte == other ? 0 : 1))
+                row[j + 1] = next
+                diagonal = above
+                minimum = min(minimum, next)
+            }
+            if minimum > limit { return limit + 1 }
+        }
+        return row[b.count]
     }
 }

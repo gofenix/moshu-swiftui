@@ -118,31 +118,15 @@ import CoreText
         #expect(Keychain.contains(for: endpoint))
         #expect(Keychain.mask(for: endpoint) == "fake••••only")
         #expect(try Keychain.load(for: endpoint) == "fake-key-for-local-testing-only")
-        #expect(try Keychain.load(for: endpoint + "/other-provider").isEmpty)
+        let other = endpoint + "/other-provider"
+        #expect(try Keychain.load(for: other).isEmpty)
+        try Keychain.save("", for: other)
+        #expect(Keychain.contains(for: endpoint))
         try Keychain.delete(for: endpoint)
         #expect(!Keychain.contains(for: endpoint))
     }
 
     private func temporary() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("moshu-app-test-" + UUID().uuidString) }
-    @Test func legacyImportIsAutomaticBackedUpAndOnlyRunsOnce() throws {
-        let root = temporary(); defer { try? FileManager.default.removeItem(at: root) }
-        let source = root.appendingPathComponent("LegacyImport")
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        let bytes = Data(#"{"schemaVersion":2,"favorites":["qwerty_coder_ab"],"selectedVocabId":"qwerty_ai"}"#.utf8)
-        try bytes.write(to: source.appendingPathComponent("codeword_user_data.json"))
-        let first = AppModel(directory: root, audioEnabled: false)
-        #expect(first.state.selectedVocabId == "qwerty_ai")
-        #expect(first.state.favorites.contains("qwerty_coder_ab"))
-        #expect(try Data(contentsOf: source.appendingPathComponent("codeword_user_data.json")) == bytes)
-        let backups = try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("Backups"), includingPropertiesForKeys: nil)
-        #expect(backups.count == 1)
-        #expect(try Data(contentsOf: backups[0].appendingPathComponent("codeword_user_data.json")) == bytes)
-        first.clearLearning()
-        let reopened = AppModel(directory: root, audioEnabled: false)
-        #expect(reopened.state.favorites.isEmpty)
-        #expect(reopened.state.selectedVocabId == "qwerty_ai")
-    }
-
     @Test func readingPoolSpansBooksAndKeepsDueWordsWhenRotating() throws {
         let root = temporary(); defer { try? FileManager.default.removeItem(at: root) }
         let model = AppModel(directory: root, audioEnabled: false)

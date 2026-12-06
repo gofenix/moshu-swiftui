@@ -88,7 +88,7 @@
 		"000000000000000000000011" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
-			"path" = "MaterialIcons.swift";
+			"path" = "MoshuApp.swift";
 			"sourceTree" = "<group>";
 		};
 		"000000000000000000000012" = {
@@ -98,7 +98,7 @@
 		"000000000000000000000013" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
-			"path" = "MoshuApp.swift";
+			"path" = "ReadingView.swift";
 			"sourceTree" = "<group>";
 		};
 		"000000000000000000000014" = {
@@ -108,7 +108,7 @@
 		"000000000000000000000015" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
-			"path" = "ReadingView.swift";
+			"path" = "SettingsView.swift";
 			"sourceTree" = "<group>";
 		};
 		"000000000000000000000016" = {
@@ -118,7 +118,7 @@
 		"000000000000000000000017" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
-			"path" = "SettingsView.swift";
+			"path" = "StatisticsView.swift";
 			"sourceTree" = "<group>";
 		};
 		"000000000000000000000018" = {
@@ -128,7 +128,7 @@
 		"000000000000000000000019" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
-			"path" = "StatisticsView.swift";
+			"path" = "TestBootstrap.swift";
 			"sourceTree" = "<group>";
 		};
 		"00000000000000000000001A" = {
@@ -137,8 +137,8 @@
 		};
 		"00000000000000000000001B" = {
 			"isa" = "PBXFileReference";
-			"lastKnownFileType" = "sourcecode.swift";
-			"path" = "TestBootstrap.swift";
+			"lastKnownFileType" = "folder.assetcatalog";
+			"path" = "Assets.xcassets";
 			"sourceTree" = "<group>";
 		};
 		"00000000000000000000001C" = {
@@ -147,8 +147,8 @@
 		};
 		"00000000000000000000001D" = {
 			"isa" = "PBXFileReference";
-			"lastKnownFileType" = "folder.assetcatalog";
-			"path" = "Assets.xcassets";
+			"lastKnownFileType" = "folder";
+			"path" = "Fonts";
 			"sourceTree" = "<group>";
 		};
 		"00000000000000000000001E" = {
@@ -156,51 +156,41 @@
 			"fileRef" = "00000000000000000000001D";
 		};
 		"00000000000000000000001F" = {
-			"isa" = "PBXFileReference";
-			"lastKnownFileType" = "folder";
-			"path" = "Fonts";
-			"sourceTree" = "<group>";
-		};
-		"000000000000000000000020" = {
-			"isa" = "PBXBuildFile";
-			"fileRef" = "00000000000000000000001F";
-		};
-		"000000000000000000000021" = {
 			"isa" = "PBXGroup";
-			"children" = ("000000000000000000000003", "000000000000000000000005", "000000000000000000000007", "000000000000000000000009", "00000000000000000000000B", "00000000000000000000000D", "00000000000000000000000F", "000000000000000000000011", "000000000000000000000013", "000000000000000000000015", "000000000000000000000017", "000000000000000000000019", "00000000000000000000001B", "00000000000000000000001D", "00000000000000000000001F");
+			"children" = ("000000000000000000000003", "000000000000000000000005", "000000000000000000000007", "000000000000000000000009", "00000000000000000000000B", "00000000000000000000000D", "00000000000000000000000F", "000000000000000000000011", "000000000000000000000013", "000000000000000000000015", "000000000000000000000017", "000000000000000000000019", "00000000000000000000001B", "00000000000000000000001D");
 			"path" = "App";
 			"sourceTree" = "<group>";
 		};
-		"000000000000000000000022" = {
+		"000000000000000000000020" = {
 			"isa" = "PBXFileReference";
 			"explicitFileType" = "wrapper.application";
 			"includeInIndex" = 0;
 			"path" = "Moshu.app";
 			"sourceTree" = "BUILT_PRODUCTS_DIR";
 		};
-		"000000000000000000000023" = {
+		"000000000000000000000021" = {
 			"isa" = "PBXBuildFile";
 			"productRef" = "000000000000000000000002";
 		};
-		"000000000000000000000024" = {
+		"000000000000000000000022" = {
 			"isa" = "PBXSourcesBuildPhase";
 			"buildActionMask" = 2147483647;
-			"files" = ("000000000000000000000004", "000000000000000000000006", "000000000000000000000008", "00000000000000000000000A", "00000000000000000000000C", "00000000000000000000000E", "000000000000000000000010", "000000000000000000000012", "000000000000000000000014", "000000000000000000000016", "000000000000000000000018", "00000000000000000000001A", "00000000000000000000001C");
+			"files" = ("000000000000000000000004", "000000000000000000000006", "000000000000000000000008", "00000000000000000000000A", "00000000000000000000000C", "00000000000000000000000E", "000000000000000000000010", "000000000000000000000012", "000000000000000000000014", "000000000000000000000016", "000000000000000000000018", "00000000000000000000001A");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"000000000000000000000023" = {
+			"isa" = "PBXFrameworksBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ("000000000000000000000021");
+			"runOnlyForDeploymentPostprocessing" = 0;
+		};
+		"000000000000000000000024" = {
+			"isa" = "PBXResourcesBuildPhase";
+			"buildActionMask" = 2147483647;
+			"files" = ("00000000000000000000001C", "00000000000000000000001E");
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};
 		"000000000000000000000025" = {
-			"isa" = "PBXFrameworksBuildPhase";
-			"buildActionMask" = 2147483647;
-			"files" = ("000000000000000000000023");
-			"runOnlyForDeploymentPostprocessing" = 0;
-		};
-		"000000000000000000000026" = {
-			"isa" = "PBXResourcesBuildPhase";
-			"buildActionMask" = 2147483647;
-			"files" = ("00000000000000000000001E", "000000000000000000000020");
-			"runOnlyForDeploymentPostprocessing" = 0;
-		};
-		"000000000000000000000027" = {
 			"isa" = "XCBuildConfiguration";
 			"buildSettings" = {
 				"PRODUCT_NAME" = "Moshu";
@@ -223,7 +213,7 @@
 			};
 			"name" = "Debug";
 		};
-		"000000000000000000000028" = {
+		"000000000000000000000026" = {
 			"isa" = "XCBuildConfiguration";
 			"buildSettings" = {
 				"PRODUCT_NAME" = "Moshu";
@@ -243,74 +233,74 @@
 			};
 			"name" = "Release";
 		};
-		"000000000000000000000029" = {
+		"000000000000000000000027" = {
 			"isa" = "XCConfigurationList";
-			"buildConfigurations" = ("000000000000000000000027", "000000000000000000000028");
+			"buildConfigurations" = ("000000000000000000000025", "000000000000000000000026");
 			"defaultConfigurationIsVisible" = 0;
 			"defaultConfigurationName" = "Release";
 		};
-		"00000000000000000000002A" = {
+		"000000000000000000000028" = {
 			"isa" = "PBXNativeTarget";
-			"buildConfigurationList" = "000000000000000000000029";
-			"buildPhases" = ("000000000000000000000024", "000000000000000000000025", "000000000000000000000026");
+			"buildConfigurationList" = "000000000000000000000027";
+			"buildPhases" = ("000000000000000000000022", "000000000000000000000023", "000000000000000000000024");
 			"buildRules" = ();
 			"dependencies" = ();
 			"name" = "Moshu";
 			"packageProductDependencies" = ("000000000000000000000002");
 			"productName" = "Moshu";
-			"productReference" = "000000000000000000000022";
+			"productReference" = "000000000000000000000020";
 			"productType" = "com.apple.product-type.application";
 		};
-		"00000000000000000000002B" = {
+		"000000000000000000000029" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
 			"path" = "AppFlowTests.swift";
 			"sourceTree" = "<group>";
 		};
-		"00000000000000000000002C" = {
+		"00000000000000000000002A" = {
 			"isa" = "PBXBuildFile";
-			"fileRef" = "00000000000000000000002B";
+			"fileRef" = "000000000000000000000029";
 		};
-		"00000000000000000000002D" = {
+		"00000000000000000000002B" = {
 			"isa" = "PBXGroup";
-			"children" = ("00000000000000000000002B");
+			"children" = ("000000000000000000000029");
 			"path" = "Tests";
 			"sourceTree" = "<group>";
 		};
-		"00000000000000000000002E" = {
+		"00000000000000000000002C" = {
 			"isa" = "PBXFileReference";
 			"explicitFileType" = "wrapper.cfbundle";
 			"includeInIndex" = 0;
 			"path" = "MoshuTests.xctest";
 			"sourceTree" = "BUILT_PRODUCTS_DIR";
 		};
-		"00000000000000000000002F" = {
+		"00000000000000000000002D" = {
 			"isa" = "PBXBuildFile";
 			"productRef" = "000000000000000000000002";
 		};
-		"000000000000000000000030" = {
+		"00000000000000000000002E" = {
 			"isa" = "PBXSourcesBuildPhase";
 			"buildActionMask" = 2147483647;
-			"files" = ("00000000000000000000002C");
+			"files" = ("00000000000000000000002A");
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};
-		"000000000000000000000031" = {
+		"00000000000000000000002F" = {
 			"isa" = "PBXFrameworksBuildPhase";
 			"buildActionMask" = 2147483647;
-			"files" = ("00000000000000000000002F");
+			"files" = ("00000000000000000000002D");
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};
-		"000000000000000000000032" = {
+		"000000000000000000000030" = {
 			"isa" = "PBXResourcesBuildPhase";
 			"buildActionMask" = 2147483647;
 			"files" = ();
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};
-		"000000000000000000000033" = {
+		"000000000000000000000031" = {
 			"isa" = "PBXTargetDependency";
-			"target" = "00000000000000000000002A";
+			"target" = "000000000000000000000028";
 		};
-		"000000000000000000000034" = {
+		"000000000000000000000032" = {
 			"isa" = "XCBuildConfiguration";
 			"buildSettings" = {
 				"PRODUCT_NAME" = "MoshuTests";
@@ -332,7 +322,7 @@
 			};
 			"name" = "Debug";
 		};
-		"000000000000000000000035" = {
+		"000000000000000000000033" = {
 			"isa" = "XCBuildConfiguration";
 			"buildSettings" = {
 				"PRODUCT_NAME" = "MoshuTests";
@@ -351,70 +341,70 @@
 			};
 			"name" = "Release";
 		};
-		"000000000000000000000036" = {
+		"000000000000000000000034" = {
 			"isa" = "XCConfigurationList";
-			"buildConfigurations" = ("000000000000000000000034", "000000000000000000000035");
+			"buildConfigurations" = ("000000000000000000000032", "000000000000000000000033");
 			"defaultConfigurationIsVisible" = 0;
 			"defaultConfigurationName" = "Release";
 		};
-		"000000000000000000000037" = {
+		"000000000000000000000035" = {
 			"isa" = "PBXNativeTarget";
-			"buildConfigurationList" = "000000000000000000000036";
-			"buildPhases" = ("000000000000000000000030", "000000000000000000000031", "000000000000000000000032");
+			"buildConfigurationList" = "000000000000000000000034";
+			"buildPhases" = ("00000000000000000000002E", "00000000000000000000002F", "000000000000000000000030");
 			"buildRules" = ();
-			"dependencies" = ("000000000000000000000033");
+			"dependencies" = ("000000000000000000000031");
 			"name" = "MoshuTests";
 			"packageProductDependencies" = ("000000000000000000000002");
 			"productName" = "MoshuTests";
-			"productReference" = "00000000000000000000002E";
+			"productReference" = "00000000000000000000002C";
 			"productType" = "com.apple.product-type.bundle.unit-test";
 		};
-		"000000000000000000000038" = {
+		"000000000000000000000036" = {
 			"isa" = "PBXFileReference";
 			"lastKnownFileType" = "sourcecode.swift";
 			"path" = "MoshuUITests.swift";
 			"sourceTree" = "<group>";
 		};
-		"000000000000000000000039" = {
+		"000000000000000000000037" = {
 			"isa" = "PBXBuildFile";
-			"fileRef" = "000000000000000000000038";
+			"fileRef" = "000000000000000000000036";
 		};
-		"00000000000000000000003A" = {
+		"000000000000000000000038" = {
 			"isa" = "PBXGroup";
-			"children" = ("000000000000000000000038");
+			"children" = ("000000000000000000000036");
 			"path" = "UITests";
 			"sourceTree" = "<group>";
 		};
-		"00000000000000000000003B" = {
+		"000000000000000000000039" = {
 			"isa" = "PBXFileReference";
 			"explicitFileType" = "wrapper.cfbundle";
 			"includeInIndex" = 0;
 			"path" = "MoshuUITests.xctest";
 			"sourceTree" = "BUILT_PRODUCTS_DIR";
 		};
-		"00000000000000000000003C" = {
+		"00000000000000000000003A" = {
 			"isa" = "PBXSourcesBuildPhase";
 			"buildActionMask" = 2147483647;
-			"files" = ("000000000000000000000039");
+			"files" = ("000000000000000000000037");
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};
-		"00000000000000000000003D" = {
+		"00000000000000000000003B" = {
 			"isa" = "PBXFrameworksBuildPhase";
 			"buildActionMask" = 2147483647;
 			"files" = ();
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};
-		"00000000000000000000003E" = {
+		"00000000000000000000003C" = {
 			"isa" = "PBXResourcesBuildPhase";
 			"buildActionMask" = 2147483647;
 			"files" = ();
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};
-		"00000000000000000000003F" = {
+		"00000000000000000000003D" = {
 			"isa" = "PBXTargetDependency";
-			"target" = "00000000000000000000002A";
+			"target" = "000000000000000000000028";
 		};
-		"000000000000000000000040" = {
+		"00000000000000000000003E" = {
 			"isa" = "XCBuildConfiguration";
 			"buildSettings" = {
 				"PRODUCT_NAME" = "MoshuUITests";
@@ -435,7 +425,7 @@
 			};
 			"name" = "Debug";
 		};
-		"000000000000000000000041" = {
+		"00000000000000000000003F" = {
 			"isa" = "XCBuildConfiguration";
 			"buildSettings" = {
 				"PRODUCT_NAME" = "MoshuUITests";
@@ -453,36 +443,36 @@
 			};
 			"name" = "Release";
 		};
-		"000000000000000000000042" = {
+		"000000000000000000000040" = {
 			"isa" = "XCConfigurationList";
-			"buildConfigurations" = ("000000000000000000000040", "000000000000000000000041");
+			"buildConfigurations" = ("00000000000000000000003E", "00000000000000000000003F");
 			"defaultConfigurationIsVisible" = 0;
 			"defaultConfigurationName" = "Release";
 		};
-		"000000000000000000000043" = {
+		"000000000000000000000041" = {
 			"isa" = "PBXNativeTarget";
-			"buildConfigurationList" = "000000000000000000000042";
-			"buildPhases" = ("00000000000000000000003C", "00000000000000000000003D", "00000000000000000000003E");
+			"buildConfigurationList" = "000000000000000000000040";
+			"buildPhases" = ("00000000000000000000003A", "00000000000000000000003B", "00000000000000000000003C");
 			"buildRules" = ();
-			"dependencies" = ("00000000000000000000003F");
+			"dependencies" = ("00000000000000000000003D");
 			"name" = "MoshuUITests";
 			"packageProductDependencies" = ();
 			"productName" = "MoshuUITests";
-			"productReference" = "00000000000000000000003B";
+			"productReference" = "000000000000000000000039";
 			"productType" = "com.apple.product-type.bundle.ui-testing";
 		};
-		"000000000000000000000044" = {
+		"000000000000000000000042" = {
 			"isa" = "PBXGroup";
-			"children" = ("000000000000000000000022", "00000000000000000000002E", "00000000000000000000003B");
+			"children" = ("000000000000000000000020", "00000000000000000000002C", "000000000000000000000039");
 			"name" = "Products";
 			"sourceTree" = "<group>";
 		};
-		"000000000000000000000045" = {
+		"000000000000000000000043" = {
 			"isa" = "PBXGroup";
-			"children" = ("000000000000000000000021", "00000000000000000000002D", "00000000000000000000003A", "000000000000000000000044");
+			"children" = ("00000000000000000000001F", "00000000000000000000002B", "000000000000000000000038", "000000000000000000000042");
 			"sourceTree" = "<group>";
 		};
-		"000000000000000000000046" = {
+		"000000000000000000000044" = {
 			"isa" = "XCBuildConfiguration";
 			"buildSettings" = {
 				"CLANG_ENABLE_MODULES" = "YES";
@@ -495,7 +485,7 @@
 			};
 			"name" = "Debug";
 		};
-		"000000000000000000000047" = {
+		"000000000000000000000045" = {
 			"isa" = "XCBuildConfiguration";
 			"buildSettings" = {
 				"CLANG_ENABLE_MODULES" = "YES";
@@ -505,30 +495,30 @@
 			};
 			"name" = "Release";
 		};
-		"000000000000000000000048" = {
+		"000000000000000000000046" = {
 			"isa" = "XCConfigurationList";
-			"buildConfigurations" = ("000000000000000000000046", "000000000000000000000047");
+			"buildConfigurations" = ("000000000000000000000044", "000000000000000000000045");
 			"defaultConfigurationIsVisible" = 0;
 			"defaultConfigurationName" = "Release";
 		};
-		"000000000000000000000049" = {
+		"000000000000000000000047" = {
 			"isa" = "PBXProject";
 			"attributes" = {
 				"LastUpgradeCheck" = "2700";
 				"BuildIndependentTargetsInParallel" = "YES";
 			};
-			"buildConfigurationList" = "000000000000000000000048";
+			"buildConfigurationList" = "000000000000000000000046";
 			"compatibilityVersion" = "Xcode 15.0";
 			"developmentRegion" = "zh-Hans";
 			"hasScannedForEncodings" = 0;
 			"knownRegions" = ("en", "Base", "zh-Hans");
-			"mainGroup" = "000000000000000000000045";
+			"mainGroup" = "000000000000000000000043";
 			"packageReferences" = ("000000000000000000000001");
-			"productRefGroup" = "000000000000000000000044";
+			"productRefGroup" = "000000000000000000000042";
 			"projectDirPath" = "";
 			"projectRoot" = "";
-			"targets" = ("00000000000000000000002A", "000000000000000000000037", "000000000000000000000043");
+			"targets" = ("000000000000000000000028", "000000000000000000000035", "000000000000000000000041");
 		};
 	};
-	"rootObject" = "000000000000000000000049";
+	"rootObject" = "000000000000000000000047";
 }

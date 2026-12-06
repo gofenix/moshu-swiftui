@@ -17,22 +17,10 @@ enum Theme {
     static let subtle = color(0x706F68, 0xABA99F)
     static let divider = color(0xD8D6CC, 0x484842)
     static let primary = color(0x1B365D, 0xA5BEDD)
-    static let accent = primary
-    static let section = primary
-    static let onPrimaryContainer = color(0x1B365D, 0xDCE6F3)
     static let primarySoft = color(0xE4ECF5, 0x25364B)
     static let sage = color(0x5C7595, 0x8EA7C7)
-    static let success = primary
     static let danger = color(0xB53333, 0xF0A39A)
     static let warning = color(0x815D2C, 0xD7BB91)
-    static let target = primarySoft
-    static let sageSoft = primarySoft
-    static let familiar = primary
-    static let recognized = sage
-    static let vague = muted
-    static let canvas = paper
-    static let card = surface
-    static let bronze = primary
     static func serif(_ size: CGFloat, bold: Bool = true) -> Font {
         .custom(bold ? "Charter-Bold" : "Charter", size: size, relativeTo: .body)
     }
@@ -58,26 +46,14 @@ enum Screen {
     }
 }
 
-// Flat, quiet paper: hierarchy comes from type, spacing and solid surfaces.
-struct PaperBackdrop: View {
-    var body: some View { Theme.paper.allowsHitTesting(false).accessibilityHidden(true) }
-}
-
-struct BottomChrome<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        content.frame(height: 72)
-            .background(Theme.paper.ignoresSafeArea(edges: .bottom))
-            .overlay(alignment: .top) { Rectangle().fill(Theme.divider).frame(height: 0.5) }
-    }
-}
-
 struct PaperSurface: View {
-    var cornerRadius: CGFloat = 8
+    var tint: Color = .clear
+    private let shape = RoundedRectangle(cornerRadius: 8)
     @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius).fill(Theme.surface)
-            .overlay { if contrast == .increased { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(Theme.ink, lineWidth: 1) } }
+        shape.fill(Theme.surface)
+            .overlay { if contrast == .increased { shape.strokeBorder(Theme.ink, lineWidth: 1) } }
+            .overlay { shape.fill(tint) }
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -92,8 +68,7 @@ private struct ChromeSurface<S: Shape>: ViewModifier {
     }
 }
 extension View {
-    func glassChromeGroup() -> some View { self }
-    func chromeSurface<S: Shape>(in shape: S, interactive: Bool = false, tintOpacity: Double = 0.08) -> some View {
+    func chromeSurface<S: Shape>(in shape: S) -> some View {
         modifier(ChromeSurface(shape: shape))
     }
 }
@@ -103,25 +78,10 @@ extension View {
 enum Motion {
     // Crisp interactive springs — paper turns, it does not dissolve.
     static let swap = Animation.spring(response: 0.36, dampingFraction: 0.88)
-    static let reveal = Animation.spring(response: 0.36, dampingFraction: 0.88)
-    static let pageTurn = Animation.spring(response: 0.36, dampingFraction: 0.88)
     static let pageReturn = Animation.spring(response: 0.32, dampingFraction: 0.92)
     static let selection = Animation.easeOut(duration: 0.18)
     static let chrome = Animation.easeOut(duration: 0.16)
     static let press = Animation.easeOut(duration: 0.12)
-}
-
-extension AnyTransition {
-    /// Next question rises from below while the answered one lifts away —
-    /// the same direction as a forward page turn, so choice and swipe agree.
-    static var paperForward: AnyTransition {
-        .asymmetric(insertion: .offset(y: 26).combined(with: .opacity),
-                    removal: .offset(y: -18).combined(with: .opacity))
-    }
-    /// Wrong-answer correction is the same sheet deepening, not a new screen.
-    static var paperReveal: AnyTransition {
-        .asymmetric(insertion: .scale(scale: 0.985).combined(with: .opacity), removal: .opacity)
-    }
 }
 
 struct ReplicaPressStyle: ButtonStyle {
@@ -141,10 +101,17 @@ struct PaperCard<Content: View>: View {
     }
 }
 
+extension PaperCard {
+    init<Row: View>(padding: CGFloat = 20, spacing: CGFloat, alignment: HorizontalAlignment = .center,
+                    @ViewBuilder content: () -> Row) where Content == VStack<Row> {
+        self.init(padding: padding) { VStack(alignment: alignment, spacing: spacing, content: content) }
+    }
+}
+
 struct SectionLabel: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(verbatim: text).font(Theme.paperFont(17, weight: .medium)).foregroundStyle(Theme.ink).frame(minHeight: 22, alignment: .leading) }
+    var body: some View { paperText(text, 17, weight: .medium).foregroundStyle(Theme.ink).frame(minHeight: 22, alignment: .leading) }
 }
 
 struct PrimaryButton: View {
@@ -152,16 +119,15 @@ struct PrimaryButton: View {
     var icon: String? = nil
     var height: CGFloat = 50
     var enabled = true
-    var color: Color = Theme.primary
     var action: () -> Void
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if let icon { MIcon(name: icon, size: 19) }
+                if let icon { symbol(icon, size: 19) }
                 Text(verbatim: title).font(.system(size: 16, weight: .medium))
             }.foregroundStyle(enabled ? Theme.paper : Theme.muted).frame(maxWidth: .infinity).frame(minHeight: height)
                 .padding(.vertical, 4)
-                .background(enabled ? color : Theme.mutedSurface, in: RoundedRectangle(cornerRadius: 8))
+                .background(enabled ? Theme.primary : Theme.mutedSurface, in: RoundedRectangle(cornerRadius: 8))
         }.buttonStyle(ReplicaPressStyle()).disabled(!enabled)
     }
 }
@@ -174,7 +140,7 @@ struct GlassIconButton: View {
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            MIcon(name: icon, size: size).foregroundStyle(color).frame(width: 44, height: 44)
+            symbol(icon, size: size).foregroundStyle(color).frame(width: 44, height: 44)
                 .background(Theme.mutedSurface, in: RoundedRectangle(cornerRadius: 8))
         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(label)
     }
@@ -189,13 +155,13 @@ struct PageHeader: View {
         HStack(spacing: 8) {
             if let leading {
                 Button { action?() } label: {
-                    MIcon(name: leading, size: 22).foregroundStyle(Theme.primary).frame(width: 44, height: 44)
+                    symbol(leading, size: 22).foregroundStyle(Theme.primary).frame(width: 44, height: 44)
                 }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(leadingLabel)
             }
-            Text(verbatim: title).font(Theme.paperFont(leading == nil ? 30 : 22, weight: .medium))
+            paperText(title, leading == nil ? 30 : 22, weight: .medium)
                 .foregroundStyle(Theme.ink).accessibilityIdentifier("page-title").accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            if leading == nil { Text(verbatim: "墨书").font(Theme.paperFont(13)).foregroundStyle(Theme.muted).accessibilityHidden(true) }
+            if leading == nil { paperText("墨书", 13).foregroundStyle(Theme.muted).accessibilityHidden(true) }
         }.padding(.horizontal, leading == nil ? 24 : 12).padding(.top, 12).padding(.bottom, 16)
     }
 }
@@ -211,7 +177,8 @@ struct TabPage<Content: View>: View {
                     VStack(alignment: .leading, spacing: 0) { content }
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, 16)
                         .padding(.bottom, 32 + geometry.safeAreaInsets.bottom)
-                }.scrollDismissesKeyboard(.interactively)
+                }
+                .scrollDismissesKeyboard(.interactively)
             }
         }
     }
@@ -219,57 +186,16 @@ struct TabPage<Content: View>: View {
 
 struct SoftTag: View {
     let text: String
-    var color: Color = Theme.primary
     var body: some View {
-        Text(verbatim: text).font(.system(size: 12, weight: .medium)).frame(minHeight: 19).foregroundStyle(color).padding(.horizontal, 8).padding(.vertical, 4)
+        Text(verbatim: text).font(.system(size: 12, weight: .medium)).frame(minHeight: 19).foregroundStyle(Theme.primary).padding(.horizontal, 8).padding(.vertical, 4)
             .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 4))
     }
 }
 
-private struct FlexWeight: LayoutValueKey { static let defaultValue: CGFloat = 0 }
-extension View { func flutterFlex(_ weight: CGFloat) -> some View { layoutValue(key: FlexWeight.self, value: weight) } }
-struct FlutterColumn: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let weights = subviews.map { $0[FlexWeight.self] }
-        let natural = subviews.map { $0.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height }
-        let fixed = subviews.indices.reduce(CGFloat.zero) { $0 + (weights[$1] == 0 ? natural[$1] : 0) }
-        let total = weights.reduce(0, +)
-        var y = bounds.minY
-        for i in subviews.indices {
-            let height = weights[i] == 0 ? natural[i] : max(0, bounds.height - fixed) * weights[i] / max(1, total)
-            subviews[i].place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: height))
-            y += height
-        }
-    }
-}
-
-extension View {
-    func paperScreen() -> some View { scrollContentBackground(.hidden).background(Theme.canvas) }
-    func paperCard() -> some View { modifier(PaperCardModifier()) }
-}
-private struct PaperCardModifier: ViewModifier {
-    func body(content: Content) -> some View { PaperCard { content } }
-}
-
-struct OutlineButton: View {
-    let title: String
-    var icon: String? = nil
-    var action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) { if let icon { MIcon(name: icon, size: 18) }; Text(verbatim: title).font(.system(size: 14, weight: .medium)) }
-                .foregroundStyle(Theme.primary).padding(.horizontal, 16).frame(minHeight: 44)
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider, lineWidth: 0.8))
-        }.buttonStyle(ReplicaPressStyle())
-    }
-}
 struct EmptyHint: View {
     let icon: String
     let message: String
-    var body: some View { VStack(spacing: 16) { MIcon(name: icon, size: 32).foregroundStyle(Theme.subtle); Text(verbatim: message).font(.system(size: 14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }.padding(24).frame(maxWidth: .infinity, minHeight: 180) }
+    var body: some View { VStack(spacing: 16) { symbol(icon, size: 32).foregroundStyle(Theme.subtle); Text(verbatim: message).font(.system(size: 14)).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }.padding(24).frame(maxWidth: .infinity, minHeight: 180) }
 }
 struct WordWrap: Layout {
     var spacing: CGFloat = 8
@@ -291,4 +217,31 @@ struct WordWrap: Layout {
 struct FloatingBar<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View { content.padding(8).chromeSurface(in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 24).padding(.vertical, 8) }
+}
+
+func symbol(_ name: String, size: CGFloat = 24) -> some View {
+    Image(systemName: name).font(.system(size: size)).frame(width: size, height: size).accessibilityHidden(true)
+}
+
+func paperText(_ text: String, _ size: CGFloat, weight: Font.Weight = .regular) -> Text {
+    Text(verbatim: text).font(Theme.paperFont(size, weight: weight))
+}
+
+extension View {
+    func paperOutline(_ radius: CGFloat = 8, width: CGFloat = 0.8) -> some View {
+        overlay(RoundedRectangle(cornerRadius: radius).stroke(Theme.divider, lineWidth: width))
+    }
+
+    func borderedPaper(_ radius: CGFloat = 8, width: CGFloat = 0.8) -> some View {
+        background(Theme.surface, in: RoundedRectangle(cornerRadius: radius)).paperOutline(radius, width: width)
+    }
+
+    func paperSheet(_ detents: Set<PresentationDetent>) -> some View {
+        presentationDetents(detents).presentationDragIndicator(.visible)
+            .presentationBackground(Theme.surface).presentationCornerRadius(16)
+    }
+}
+
+func paperDivider() -> some View {
+    Divider().overlay(Theme.divider.opacity(0.35)).padding(.horizontal, 16)
 }

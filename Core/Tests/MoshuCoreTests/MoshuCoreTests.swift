@@ -90,6 +90,8 @@ struct MoshuCoreTests {
         var s = UserState(); s.reviews["a"] = Review(wordId: "a").scheduled(quality: 4, now: now)
         s.favorites = ["a"]; s.activity = ["2026-01-01": 1]; s.preferences.spellingEnabled = true
         try disk.save(s)
+        let attributes = try FileManager.default.attributesOfItem(atPath: disk.stateURL.path)
+        #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
         #expect(try disk.load() == s)
         let saved = try Data(contentsOf: disk.stateURL)
         var invalid = s; invalid.schemaVersion = 20
@@ -100,6 +102,19 @@ struct MoshuCoreTests {
         #expect(try Data(contentsOf: disk.stateURL) == Data("{broken".utf8))
     }
 
+    @Test func saveCreatesMissingNestedDirectory() throws {
+        let root = temporary()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("nested/state")
+        let disk = DiskStore(directory: directory)
+        var state = UserState()
+        state.appearance = "dark"
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+        try disk.save(state)
+        #expect(try disk.load() == state)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path) == ["moshu-native.json"])
+    }
+
     @Test func failedSaveCannotCreatePartialDocument() throws {
         let root = temporary()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -107,99 +122,6 @@ struct MoshuCoreTests {
         let disk = DiskStore(directory: root)
         #expect(throws: (any Error).self) { try disk.save(UserState()) }
         #expect(try Data(contentsOf: root) == Data("occupied".utf8))
-    }
-
-    @Test func legacyBackupBeforeImportAndIdempotentMerge() throws {
-        let root = temporary(), source = temporary()
-        defer { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: source) }
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        let disk = DiskStore(directory: root)
-        var current = UserState(); current.activity = ["2026-10-25": 2]
-        current.reviews["qwerty_unknown_a"] = Review(wordId: "qwerty_unknown_a").scheduled(quality: 4, now: now.addingTimeInterval(300))
-        try disk.save(current)
-        let raw = Data(#"{"qwerty_unknown_a":{"wordId":"qwerty_unknown_a","easiness":250,"interval":1,"repetitions":1,"dueAt":"2023-11-15T22:13:20.000","lastReviewedAt":"2023-11-14T22:13:20.000"}}"#.utf8)
-        try raw.write(to: source.appendingPathComponent("codeword_review_state.json"))
-        try Data(#"{"2026-10-25":4}"#.utf8).write(to: source.appendingPathComponent("codeword_activity.json"))
-        try Data(#"{"schemaVersion":2,"favorites":["qwerty_unknown_a"],"removed":["x"],"studyMinutes":{"2026-10-25":3},"selectedVocabId":"qwerty_coder"}"#.utf8).write(to: source.appendingPathComponent("codeword_user_data.json"))
-        let plan = try disk.prepareLegacyImport(from: source)
-        #expect(plan.incoming.reviews["qwerty_unknown_a"]?.firstReviewedAt == Date(timeIntervalSince1970: 0))
-        #expect(try Data(contentsOf: plan.backupURL.appendingPathComponent("codeword_review_state.json")) == raw)
-        #expect(try disk.load() == current)
-        #expect(try Data(contentsOf: source.appendingPathComponent("codeword_review_state.json")) == raw)
-        let merged = DiskStore.merge(current, with: plan.incoming)
-        #expect(merged.reviews["qwerty_unknown_a"] == current.reviews["qwerty_unknown_a"])
-        #expect(merged.activity["2026-10-25"] == 4 && merged.studyMinutes["2026-10-25"] == 3)
-        #expect(merged.favorites == ["qwerty_unknown_a"] && merged.removed == ["x"])
-        #expect(DiskStore.merge(merged, with: plan.incoming) == merged)
-        #expect(try Data(contentsOf: plan.backupURL.appendingPathComponent("moshu-native.json")) == Codec.encoder().encode(current))
-    }
-
-    @Test func malformedLegacyIsBackedUpAndNeverApplied() throws {
-        let root = temporary(), source = temporary()
-        defer { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: source) }
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        let disk = DiskStore(directory: root)
-        try disk.save(UserState())
-        let before = try Data(contentsOf: disk.stateURL)
-        let raw = Data("not-json".utf8)
-        try raw.write(to: source.appendingPathComponent("codeword_review_state.json"))
-        #expect(throws: (any Error).self) { try disk.prepareLegacyImport(from: source) }
-        #expect(try Data(contentsOf: disk.stateURL) == before)
-        let backups = try FileManager.default.contentsOfDirectory(at: root.appendingPathComponent("Backups"), includingPropertiesForKeys: nil)
-        #expect(backups.count == 1)
-        #expect(try Data(contentsOf: backups[0].appendingPathComponent("codeword_review_state.json")) == raw)
-    }
-
-    @Test func legacySchemaMigrationAndPendingClear() throws {
-        for version in [0, 1, 2, 3] {
-            for pending in [false, true] {
-                let root = temporary(), source = temporary()
-                defer { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: source) }
-                try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-                let user = "{\"schemaVersion\":\(version),\"pendingLearningDataClear\":\(pending),\"favorites\":[\"kept\"],\"removed\":[\"removed\"],\"selectedVocabId\":\"qwerty_python\"}"
-                try Data(user.utf8).write(to: source.appendingPathComponent("codeword_user_data.json"))
-                let reviews = ["qwerty_unknown_1": Review(wordId: "qwerty_unknown_1"), "old_1": Review(wordId: "old_1")]
-                try Codec.encoder().encode(reviews).write(to: source.appendingPathComponent("codeword_review_state.json"))
-                try Codec.encoder().encode(["2026-10-25": 3]).write(to: source.appendingPathComponent("codeword_activity.json"))
-                let plan = try DiskStore(directory: root).prepareLegacyImport(from: source)
-                #expect(plan.incoming.reviews.count == (version >= 2 && !pending ? 1 : 0))
-                #expect(plan.incoming.reviews["old_1"] == nil)
-                #expect(plan.incoming.activity.isEmpty == (version < 2 || pending))
-                #expect(plan.incoming.favorites == (pending ? [] : ["kept"]))
-                #expect(plan.incoming.removed == (pending ? [] : ["removed"]))
-                #expect(plan.incoming.selectedVocabId == "qwerty_python")
-                #expect(try String(contentsOf: source.appendingPathComponent("codeword_user_data.json"), encoding: .utf8) == user)
-            }
-        }
-    }
-
-    @Test func completeFiveFileMigrationAndSubsecondDatesRoundTrip() throws {
-        let root = temporary(), source = temporary()
-        defer { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: source) }
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
-        let input: [String: String] = [
-            "codeword_review_state.json": #"{"qwerty_coder_00001":{"wordId":"qwerty_coder_00001","easiness":236,"interval":6,"repetitions":2,"dueAt":"2026-10-26T12:00:00.123456+08:00","lastReviewedAt":"2026-10-25T12:00:00.123456+08:00","firstReviewedAt":"2026-10-20T12:00:00.123456+08:00"}}"#,
-            "codeword_activity.json": #"{"2026-10-25":8}"#,
-            "codeword_user_data.json": #"{"schemaVersion":2,"favorites":["qwerty_coder_00001"],"removed":["qwerty_coder_00002"],"selectedVocabId":"qwerty_python","openCounts":{"2026-10-25":3},"studyMinutes":{"2026-10-25":5}}"#,
-            "codeword_learning_preferences.json": #"{"spellingEnabled":true,"listeningEnabled":true,"learningMode":"swipe"}"#,
-            "codeword_articles.json": #"[{"id":"old-reading","createdAt":"2026-10-25T12:00:00.123456+08:00","articleText":"A saved reading.","vocabId":"qwerty_coder","wordPool":[{"word":"saved","translation":"保存"}]}]"#
-        ]
-        for (name, text) in input { try Data(text.utf8).write(to: source.appendingPathComponent(name)) }
-        let disk = DiskStore(directory: root)
-        let plan = try disk.prepareLegacyImport(from: source)
-        #expect(plan.files.count == 5 && plan.incoming.selectedVocabId == "qwerty_python")
-        #expect(plan.incoming.preferences.learningMode == "swipe" && plan.incoming.preferences.listeningEnabled)
-        #expect(plan.incoming.articles.first?.translationText == "")
-        #expect(plan.incoming.reviews["qwerty_coder_00001"]?.easiness == 236)
-        let date = try #require(plan.incoming.reviews["qwerty_coder_00001"]?.lastReviewedAt)
-        #expect(abs(date.timeIntervalSince1970 - floor(date.timeIntervalSince1970) - 0.123456) < 0.000001)
-        let merged = DiskStore.merge(UserState(), with: plan.incoming)
-        try disk.save(merged)
-        #expect(try disk.load() == merged)
-        for (name, text) in input {
-            #expect(try Data(contentsOf: source.appendingPathComponent(name)) == Data(text.utf8))
-            #expect(try Data(contentsOf: plan.backupURL.appendingPathComponent(name)) == Data(text.utf8))
-        }
     }
 
     @Test func nativeExportHasNoSecretFieldAndCanRestore() throws {
@@ -226,6 +148,81 @@ struct MoshuCoreTests {
         for url in ["http://example.com/v1", "https://user:pass@example.com/v1", "https://example.com/v1?key=secret", "file:///tmp/foo"] {
             #expect(throws: (any Error).self) { try ReadingClient.endpoint(url, path: "models") }
         }
+    }
+
+    @Test func questionPoolCacheTracksMutatedCopies() {
+        let target = Word(id: "target", word: "apple", translation: "苹果")
+        var pool = ["ample", "apply", "apples"].map { Word(id: $0, word: $0, translation: $0) }
+        #expect(Learning.question(target, kind: .word, pool: pool).options.contains("ample"))
+        pool[0] = Word(id: "amply", word: "amply", translation: "充分地")
+        let updated = Learning.question(target, kind: .word, pool: pool)
+        #expect(updated.options.contains("amply"))
+        #expect(!updated.options.contains("ample"))
+    }
+
+    @Test func dayKeyMatchesPOSIXLocalDates() {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        for seconds in [-0.25, 0, 1_741_507_199, 1_741_507_200, 1_762_063_199, 1_762_063_200, 1_795_996_800] {
+            let date = Date(timeIntervalSince1970: seconds)
+            #expect(Codec.dayKey(date) == formatter.string(from: date))
+        }
+    }
+
+    @Test func statisticsExpiresAtDueTimeAndIgnoresRemovedReviews() {
+        let first = "qwerty_coca_20000_123"
+        let second = "qwerty_coder_123"
+        var due = Review(wordId: first).scheduled(quality: 4, now: now)
+        due.dueAt = now.addingTimeInterval(1)
+        let removed = Review(wordId: second).scheduled(quality: 4, now: now.addingTimeInterval(-172_800))
+        let reviews = [first: due, second: removed]
+        let zone = Calendar.current.timeZone
+        let initial = StudyStatistics(reviews: reviews, removed: [second], now: now)
+        #expect(initial["qwerty_coca_20000"].learned == 1)
+        #expect(initial["qwerty_coder"].total(2) == 1)
+        #expect(initial.reviewed == 1 && initial.due == 0 && initial.newToday == 1)
+        #expect(initial.isCurrent(at: now, in: zone))
+        let deadline = now.addingTimeInterval(1)
+        #expect(!initial.isCurrent(at: deadline, in: zone))
+        let updated = StudyStatistics(reviews: reviews, removed: [second], now: deadline)
+        #expect(updated["qwerty_coca_20000"].due == 1 && updated.due == 1)
+    }
+
+    @Test func articleLayoutMatchesPhrasesAndInvalidatesWhenPoolChanges() {
+        let text = "Look up a look-alike.\nCan't double'join'words."
+        let layout = ArticleText.layout(text: text, pool: [["word": "look"], ["word": "look up"]])
+        #expect(layout.tokens.filter { $0.entry != nil }.map(\.text) == ["Look up", "look"])
+        #expect(layout.tokens.filter(\.newline).count == 1)
+        #expect(layout.wordCount == 8)
+        let updated = ArticleText.layout(text: text, pool: [["word": "double"]])
+        #expect(updated.tokens.compactMap { $0.entry?["word"] } == ["double"])
+        #expect(updated.wordCount == layout.wordCount)
+    }
+
+    @Test func articleLayoutRetainsMetadataChangesAndUnicodeBoundaries() {
+        let text = "café's gîte\r\nCAFÉ or cafe."
+        var pool = [["word": "café", "translation": "old"]]
+        #expect(ArticleText.layout(text: text, pool: pool).tokens.compactMap { $0.entry?["translation"] } == ["old", "old"])
+        pool[0]["translation"] = "new"
+        let updated = ArticleText.layout(text: text, pool: pool)
+        #expect(updated.tokens.compactMap { $0.entry?["translation"] } == ["new", "new"])
+        #expect(updated.tokens.filter(\.newline).count == 1)
+    }
+
+    @Test func statisticsUsesTheProvidedCalendarAcrossDST() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 12)))
+        let day = try #require(calendar.dateInterval(of: .day, for: now))
+        let id = "qwerty_coder_123"
+        var review = Review(wordId: id).scheduled(quality: 4, now: day.start)
+        review.dueAt = nil
+        let snapshot = StudyStatistics(reviews: [id: review], removed: [], now: now, calendar: calendar)
+        #expect(day.duration == 23 * 3600)
+        #expect(snapshot.newToday == 1)
+        #expect(snapshot.isCurrent(at: day.end.addingTimeInterval(-1), in: calendar.timeZone))
+        #expect(!snapshot.isCurrent(at: day.end, in: calendar.timeZone))
     }
 
     private var readingJSON: String {

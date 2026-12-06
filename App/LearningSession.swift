@@ -9,7 +9,6 @@ final class LearningSession {
     var correct = 0
     var answered = 0
     var wrong = false
-    var revealed = false
     var typed = ""
     var scored: Set<String> = []
     var startedAt = Date()
@@ -18,28 +17,29 @@ final class LearningSession {
     var history: [Question] = []
     var kindSerial = 0
     var queued: Set<String> = []
-    var previousMode: String
+    private(set) var previousMode: String
 
-    init(model: AppModel) { self.model = model; previousMode = model.state.preferences.learningMode; refill() }
-    var current: Question? { questions.indices.contains(index) ? questions[index] : nil }
-    var finished: Bool { current == nil }
-
-    func refill() {
-        questions = []; index = 0
+    init(model: AppModel) {
+        self.model = model
+        previousMode = model.state.preferences.learningMode
         fillBuffer()
         resetPrompt()
     }
 
+    var current: Question? { questions.indices.contains(index) ? questions[index] : nil }
+    var finished: Bool { current == nil }
+
+    private func nextKind(_ kinds: [QuestionKind]) -> QuestionKind {
+        defer { kindSerial += 1 }
+        return kinds[kindSerial % kinds.count]
+    }
+
     func fillBuffer() {
         guard questions.count - index <= 5 else { return }
-        let remaining = model.words.filter { !scored.contains($0.id) && !queued.contains($0.id) }
-        let words = Learning.eligible(words: remaining, state: model.state, limit: max(0, 16 - (questions.count - index)))
-        let appended = words.map { word in
-            let kinds = Learning.kinds(model.state.preferences)
-            let kind = kinds[kindSerial % kinds.count]; kindSerial += 1
-            return Learning.question(word, kind: kind, pool: model.available)
-        }
-        questions.append(contentsOf: appended)
+        let remaining = model.available.filter { !queued.contains($0.id) }
+        let words = Learning.eligible(words: remaining, state: model.state, limit: 16 - questions.count + index)
+        let kinds = Learning.kinds(model.state.preferences)
+        questions += words.map { makeQuestion($0, kind: nextKind(kinds)) }
         queued.formUnion(words.map(\.id))
     }
 
@@ -52,10 +52,9 @@ final class LearningSession {
         for i in index..<questions.count {
             if i == index && (!returningFromCards || wrong) { continue }
             let old = questions[i]
-            questions[i] = Learning.question(old.word, kind: kinds[kindSerial % kinds.count], pool: model.available, retry: old.retry)
-            kindSerial += 1
+            questions[i] = makeQuestion(old.word, kind: nextKind(kinds), retry: old.retry)
         }
-        if returningFromCards { typed = ""; revealed = false; startedAt = Date() }
+        if returningFromCards { typed = ""; startedAt = Date() }
     }
 
     func answer(_ quality: Int, objective: Bool = true) {
@@ -63,12 +62,12 @@ final class LearningSession {
         let now = Date()
         let elapsed = lastInteraction.map { max(1, min(60, Int(now.timeIntervalSince($0)))) } ?? 0
         let newSeconds = activeSeconds + elapsed
-        let fresh = !q.retry && !scored.contains(q.word.id)
-        if fresh {
+        if !q.retry && !scored.contains(q.word.id) {
+            let day = Codec.dayKey(now)
             let saved = model.commit {
                 $0.reviews[q.word.id] = ($0.reviews[q.word.id] ?? Review(wordId: q.word.id)).scheduled(quality: quality, now: now)
-                $0.activity[Codec.dayKey(now), default: 0] += 1
-                $0.studyMinutes[Codec.dayKey(now), default: 0] += newSeconds / 60
+                $0.activity[day, default: 0] += 1
+                $0.studyMinutes[day, default: 0] += newSeconds / 60
             }
             guard saved else { return }
             scored.insert(q.word.id); activeSeconds = newSeconds % 60
@@ -77,7 +76,7 @@ final class LearningSession {
         let countsAsAttempt = objective || !q.retry
         if countsAsAttempt { answered += 1 }
         if quality >= 3 && countsAsAttempt { correct += 1 }
-        if quality < 3 && objective { wrong = true; revealed = true }
+        if quality < 3 && objective { wrong = true }
         else { advance() }
     }
 
@@ -85,7 +84,7 @@ final class LearningSession {
         guard let q = current, wrong else { return }
         if !skip {
             let kinds = Learning.kinds(model.state.preferences).filter { $0 != q.kind }
-            let retry = Learning.question(q.word, kind: kinds.first ?? .spelling, pool: model.available, retry: true)
+            let retry = makeQuestion(q.word, kind: kinds.first ?? .spelling, retry: true)
             questions.insert(retry, at: min(questions.count, index + Int.random(in: 4...6)))
         }
         advance()
@@ -93,12 +92,16 @@ final class LearningSession {
 
     func back() {
         guard !wrong, let previous = history.popLast() else { return }
-        let revisited = Learning.question(previous.word, kind: previous.kind, pool: model.available, retry: true)
+        let revisited = makeQuestion(previous.word, kind: previous.kind, retry: true)
         questions.insert(revisited, at: index)
         resetPrompt()
     }
 
-    func advance() {
+    private func makeQuestion(_ word: Word, kind: QuestionKind, retry: Bool = false) -> Question {
+        Learning.question(word, kind: kind, index: model.questionIndex, retry: retry)
+    }
+
+    private func advance() {
         if let q = current { history.append(q); if history.count > 64 { history.removeFirst() } }
         index += 1
         if index > 64 { questions.removeFirst(index); index = 0 }
@@ -106,7 +109,7 @@ final class LearningSession {
         resetPrompt()
     }
     private func resetPrompt() {
-        wrong = false; revealed = false; typed = ""; startedAt = Date(); model.audio.stop()
+        wrong = false; typed = ""; startedAt = Date(); model.audio.stop()
         if let word = current?.word { model.speak(word) }
     }
 
