@@ -5,9 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -15,7 +19,12 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -68,35 +77,77 @@ private fun MoshuApp(model: MoshuModel) {
     }
     BackHandler(memory.screen != ShownScreen.Tabs, onBack = pop)
 
-    Box(Modifier.fillMaxSize().background(paper.paper).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()
-        .semantics { testTagsAsResourceId = true }) {
-        when (memory.screen) {
-            ShownScreen.Ai -> AiSettingsPage(model, memory, { next ->
-                memory = memory.copy(
-                    screen = ShownScreen.Ai, aiBaseURL = next.aiBaseURL, aiModel = next.aiModel,
-                    aiKeyDraft = next.aiKeyDraft, aiProvider = next.aiProvider, aiAdvanced = next.aiAdvanced,
-                )
-            }, pop)
-            ShownScreen.Composer -> ReadingComposer(
-                model, memory.composerCandidates, memory.composerRotation, memory.composerSelection,
-                { ids -> memory = memory.copy(composerSelection = ids) }, pop,
-            ) { article -> memory = memory.copy(screen = ShownScreen.Article, article = article) }
-            ShownScreen.Article -> {
-                val article = memory.article
-                if (article == null) {
-                    LaunchedEffect(Unit) { memory = memory.copy(screen = ShownScreen.Tabs) }
-                } else {
-                    ArticleReader(model, article, pop)
-                }
+    val paperLayer = rememberGraphicsLayer()
+    val backdrop = rememberGraphicsLayer()
+    val isTabs = memory.screen == ShownScreen.Tabs
+
+    Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
+        Box(Modifier.matchParentSize().drawWithContent {
+            paperLayer.record { this@drawWithContent.drawContent() }
+            if (!isTabs) drawLayer(paperLayer)
+        }) { PaperBackdrop(Modifier.fillMaxSize()) }
+
+        val capture = if (isTabs) Modifier.drawWithContent {
+            backdrop.record {
+                drawLayer(paperLayer)
+                this@drawWithContent.drawContent()
             }
-            ShownScreen.Tabs -> Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    tabState.SaveableStateProvider(model.tab.name) {
-                        when (model.tab) {
-                            Tab.Learn -> LearnPage(model)
-                            Tab.Reading -> ReadingPage(
-                                model,
-                                {
+            drawLayer(backdrop)
+        } else Modifier
+        Box(Modifier.fillMaxSize().then(capture)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .then(if (isTabs) Modifier else Modifier.navigationBarsPadding()).imePadding()) {
+            CompositionLocalProvider(LocalGlassBackdrop provides paperLayer) {
+                when (memory.screen) {
+                    ShownScreen.Ai -> AiSettingsPage(model, memory, { next ->
+                        memory = memory.copy(
+                            screen = ShownScreen.Ai, aiBaseURL = next.aiBaseURL, aiModel = next.aiModel,
+                            aiKeyDraft = next.aiKeyDraft, aiProvider = next.aiProvider, aiAdvanced = next.aiAdvanced,
+                        )
+                    }, pop)
+                    ShownScreen.Composer -> ReadingComposer(
+                        model, memory.composerCandidates, memory.composerRotation, memory.composerSelection,
+                        { ids -> memory = memory.copy(composerSelection = ids) }, pop,
+                    ) { article -> memory = memory.copy(screen = ShownScreen.Article, article = article) }
+                    ShownScreen.Article -> {
+                        val article = memory.article
+                        if (article == null) {
+                            LaunchedEffect(Unit) { memory = memory.copy(screen = ShownScreen.Tabs) }
+                        } else {
+                            ArticleReader(model, article, pop)
+                        }
+                    }
+                    ShownScreen.Tabs -> Box(Modifier.fillMaxSize()) {
+                        tabState.SaveableStateProvider(model.tab.name) {
+                            when (model.tab) {
+                                Tab.Learn -> LearnPage(model, keyboard)
+                                Tab.Reading -> ReadingPage(
+                                    model,
+                                    {
+                                        val provider = Provider.matching(model.state.ai.baseURL)
+                                        memory = memory.copy(
+                                            screen = ShownScreen.Ai,
+                                            aiBaseURL = model.state.ai.baseURL,
+                                            aiModel = model.state.ai.model,
+                                            aiKeyDraft = "",
+                                            aiProvider = provider.name,
+                                            aiAdvanced = provider == Provider.all.last(),
+                                        )
+                                    },
+                                    { (candidates, rotation) ->
+                                        memory = memory.copy(
+                                            screen = ShownScreen.Composer,
+                                            composerCandidates = candidates,
+                                            composerRotation = rotation,
+                                            composerSelection = selectReadingWords(
+                                                candidates, model.state.reviews, rotation, System.currentTimeMillis(),
+                                            ).map { it.id },
+                                        )
+                                    },
+                                ) { article -> memory = memory.copy(screen = ShownScreen.Article, article = article) }
+                                Tab.Statistics -> StatisticsPage(model)
+                                Tab.Books -> BooksPage(model)
+                                Tab.Settings -> SettingsPage(model) {
                                     val provider = Provider.matching(model.state.ai.baseURL)
                                     memory = memory.copy(
                                         screen = ShownScreen.Ai,
@@ -106,41 +157,25 @@ private fun MoshuApp(model: MoshuModel) {
                                         aiProvider = provider.name,
                                         aiAdvanced = provider == Provider.all.last(),
                                     )
-                                },
-                                { (candidates, rotation) ->
-                                    memory = memory.copy(
-                                        screen = ShownScreen.Composer,
-                                        composerCandidates = candidates,
-                                        composerRotation = rotation,
-                                        composerSelection = selectReadingWords(
-                                            candidates, model.state.reviews, rotation, System.currentTimeMillis(),
-                                        ).map { it.id },
-                                    )
-                                },
-                            ) { article -> memory = memory.copy(screen = ShownScreen.Article, article = article) }
-                            Tab.Statistics -> StatisticsPage(model)
-                            Tab.Books -> BooksPage(model)
-                            Tab.Settings -> SettingsPage(model) {
-                                val provider = Provider.matching(model.state.ai.baseURL)
-                                memory = memory.copy(
-                                    screen = ShownScreen.Ai,
-                                    aiBaseURL = model.state.ai.baseURL,
-                                    aiModel = model.state.ai.model,
-                                    aiKeyDraft = "",
-                                    aiProvider = provider.name,
-                                    aiAdvanced = provider == Provider.all.last(),
-                                )
+                                }
                             }
                         }
                     }
                 }
-                if (!keyboard) Navigation(model.tab, model::selectTab)
+            }
+        }
+
+        if (isTabs && !keyboard) {
+            CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+                Navigation(model.tab, model::selectTab, Modifier.align(Alignment.BottomCenter)
+                    .navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
+                    .fillMaxWidth().height(72.dp))
             }
         }
 
         model.notice?.let {
             Ink(
-                it, 14, Modifier.align(Alignment.BottomCenter).padding(bottom = 87.dp, start = 20.dp, end = 20.dp)
+                it, 14, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 87.dp, start = 20.dp, end = 20.dp)
                     .background(paper.ink, RoundedCornerShape(32.dp)).padding(horizontal = 20.dp, vertical = 12.dp),
                 color = paper.paper, font = Typeface.System,
             )
@@ -153,22 +188,33 @@ private fun MoshuApp(model: MoshuModel) {
 }
 
 @Composable
-private fun Navigation(selectedTab: Tab, select: (Tab) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(paper.paper)) {
-        Rule()
-        Row(Modifier.fillMaxWidth()) {
-            Tab.entries.forEach { tab ->
-                val selected = selectedTab == tab
-                val tint = if (selected) paper.primary else paper.muted
-                Column(
-                    Modifier.weight(1f).heightIn(min = 72.dp).testTag("tab-" + tab.label)
-                        .semantics { this.selected = selected }.press(role = Role.Tab) { select(tab) }
-                        .padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    TabSymbol(tab, tint)
-                    Ink(tab.label, 10, color = tint, medium = true, font = Typeface.System)
+private fun Navigation(selectedTab: Tab, select: (Tab) -> Unit, modifier: Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val dark = darkPaper
+    LiquidGlassSurface(CircleShape, modifier) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val slot = maxWidth / Tab.entries.size
+            val position by animateDpAsState(slot * selectedTab.ordinal,
+                spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.85f), label = "dock selection")
+            Box(Modifier.offset(x = position).width(slot).fillMaxHeight()
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+                .background(paper.ink.copy(alpha = if (dark) 0.12f else 0.065f), CircleShape))
+            Row(Modifier.fillMaxSize()) {
+                Tab.entries.forEach { tab ->
+                    val selected = selectedTab == tab
+                    val tint = if (selected) paper.primary else paper.muted
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().testTag("tab-" + tab.label)
+                            .semantics { this.selected = selected }.press(role = Role.Tab) {
+                                if (!selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                select(tab)
+                            }.padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        TabSymbol(tab, tint, filled = selected)
+                        Ink(tab.label, 10, color = tint, medium = true, font = Typeface.System)
+                    }
                 }
             }
         }

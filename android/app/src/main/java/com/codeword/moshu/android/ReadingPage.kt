@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -55,10 +57,26 @@ internal fun ReadingPage(
             Gap(16)
             Ink("连接你自己的 AI，用学过的词生成一篇短文。", 16, color = paper.muted, lineHeight = 24)
             Gap(32)
-            Primary("配置 AI 阅读", action = configure)
+            Box(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(CircleShape).background(paper.surface)
+                .border(1.dp, paper.primary, CircleShape).press(action = configure), contentAlignment = Alignment.Center) {
+                Ink("配置 AI 阅读", 16, color = paper.primary, medium = true)
+            }
             Gap(16)
             Ink("API Key 只保存在此设备。生成时，目标词和文章请求会发送给你选择的模型服务商，相关费用由服务商收取。",
                 13, color = paper.muted, font = Typeface.System, lineHeight = 20)
+            Gap(20)
+            PaperCard(padding = 16.dp, spacing = 10.dp) {
+                SoftTag("排版预览")
+                val highlight = SpanStyle(color = paper.primary, textDecoration = TextDecoration.Underline)
+                BasicText(buildAnnotatedString {
+                    append("Good writing brings ")
+                    withStyle(highlight) { append("clarity") }
+                    append(" to a difficult idea. Some thoughts are ")
+                    withStyle(highlight) { append("ephemeral") }
+                    append(", but a sentence can keep them alive.")
+                }, style = paperTextStyle(16, paper.ink, font = Typeface.English, lineHeight = 24))
+                Ink("clarity · 清晰明澈   ephemeral · 转瞬即逝", 12, color = paper.muted)
+            }
         } else {
             PaperCard(padding = 16.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -309,7 +327,7 @@ internal fun ArticleReader(model: MoshuModel, article: Article, back: () -> Unit
 
         BottomStrip {
             ReaderAction("volume_up_outlined", "朗读", Modifier.weight(1f), paper.primary) { model.readAloud(article.articleText) }
-            ReaderAction("article_outlined", "生词表", Modifier.weight(1f), paper.sage) { wordList = true }
+            ReaderAction("article_outlined", "生词表", Modifier.weight(1f), paper.muted) { wordList = true }
             ReaderAction(if (translation) "visibility_off_outlined" else "visibility_outlined", "翻译",
                 Modifier.weight(1f), if (translation) paper.primary else paper.muted) { translation = !translation }
         }

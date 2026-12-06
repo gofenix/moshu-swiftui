@@ -25,8 +25,6 @@ data class Word(
     val exampleCn: String = "",
     val level: String = "",
     val domain: String = "",
-    val synonyms: List<String> = emptyList(),
-    val antonyms: List<String> = emptyList(),
 ) {
     val compact by lazy(LazyThreadSafetyMode.PUBLICATION) { compactMeaning(translation) }
 }
@@ -115,7 +113,8 @@ data class Article(
                 if (it.length > 52) it.take(51) + "…" else it
             } ?: "Today in Code"
     }
-    val wordCount get() = englishToken.findAll(articleText).count()
+    @kotlinx.serialization.Transient
+    val wordCount: Int = countEnglishWords(articleText)
 }
 
 @Serializable
@@ -135,7 +134,25 @@ data class UserState(
 )
 
 internal val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-internal val englishToken = Regex("[A-Za-z]+(?:'[A-Za-z]+)?")
+private val meaningPartOfSpeech = Regex(" (adj|adv|n|v|vt|vi|prep|conj|pron|num|art|aux|int)\\.")
+
+private fun Char.asciiLetter() = (code or 32) in 'a'.code..'z'.code
+
+/** Counts the same non-overlapping matches as [A-Za-z]+(?:'[A-Za-z]+)?. */
+internal fun countEnglishWords(text: String): Int {
+    var count = 0
+    var i = 0
+    while (i < text.length) {
+        if (!text[i].asciiLetter()) { i++; continue }
+        count++
+        do { i++ } while (i < text.length && text[i].asciiLetter())
+        if (i + 1 < text.length && text[i] == '\'' && text[i + 1].asciiLetter()) {
+            i++
+            do { i++ } while (i < text.length && text[i].asciiLetter())
+        }
+    }
+    return count
+}
 fun localDay(whenMs: Long = System.currentTimeMillis()): LocalDate =
     Instant.ofEpochMilli(whenMs).atZone(ZoneId.systemDefault()).toLocalDate()
 
@@ -150,8 +167,11 @@ data class Question(
     val id: UUID = UUID.randomUUID(),
 )
 
-fun vocabId(wordId: String): String =
-    if (wordId.startsWith("qwerty_") && wordId.count { it == '_' } >= 2) wordId.substringBeforeLast('_') else wordId
+fun vocabId(wordId: String): String {
+    if (!wordId.startsWith("qwerty_")) return wordId
+    val end = wordId.lastIndexOf('_')
+    return if (end > 6) wordId.substring(0, end) else wordId
+}
 
 fun eligible(words: List<Word>, state: UserState, now: Long, limit: Int): List<Word> {
     val available = words.asSequence().filterNot { it.id in state.removed }
@@ -162,35 +182,20 @@ fun eligible(words: List<Word>, state: UserState, now: Long, limit: Int): List<W
     return (due + new).take(limit).toList()
 }
 
+private val recentPoolLock = Any()
+private var recentPool: List<Word>? = null
+private var recentIndex: WordPoolIndex? = null
+
 fun question(word: Word, kind: QuestionKind, pool: List<Word>, retry: Boolean = false): Question {
     if (kind == QuestionKind.Spelling) return Question(word, kind, emptyList(), 0, retry)
-    val spell = kind == QuestionKind.Word
-    val correct = if (spell) word.word else word.compact
-    val seen = mutableSetOf(correct.lowercase())
-    val best = mutableListOf<Pair<String, Int>>()
-    val pos = word.pos.trim().lowercase()
-    for (other in pool) {
-        if (other.id == word.id) continue
-        val value = if (spell) other.word else other.compact
-        val normalized = value.lowercase()
-        if (value.isEmpty() || normalized in seen) continue
-        if (spell && best.size == 3 && abs(word.word.length - value.length) * 5 - 5 >= best.last().second) continue
-        val score = if (spell) wordScore(word.word, value) else {
-            val partPenalty = if (pos == other.pos.trim().lowercase()) 0 else 80
-            partPenalty + abs(correct.length - value.length)
+    val index = synchronized(recentPoolLock) {
+        if (pool !== recentPool) {
+            recentIndex = WordPoolIndex(pool)
+            recentPool = pool
         }
-        if (best.size < 3 || score < best.last().second) {
-            best.add(value to score)
-            best.sortBy { it.second }
-            if (best.size > 3) seen.remove(best.removeAt(best.lastIndex).first.lowercase())
-            seen.add(normalized)
-        }
+        checkNotNull(recentIndex)
     }
-    val fallbacks = if (spell) listOf("input", "output", "buffer", "module", "runtime")
-        else listOf("文件或数据集合", "执行操作的指令", "程序中的输入值", "系统返回的结果", "可复用的代码单元")
-    val options = (listOf(correct) + best.map { it.first } + fallbacks.filter { seen.add(it.lowercase()) })
-        .take(4).shuffled()
-    return Question(word, kind, options, options.indexOf(correct), retry)
+    return index.question(word, kind, retry)
 }
 
 fun compactMeaning(raw: String): String {
@@ -200,7 +205,7 @@ fun compactMeaning(raw: String): String {
 }
 
 fun displayMeaning(raw: String): String = cjkPunctuation(raw)
-    .replace(Regex(" (adj|adv|n|v|vt|vi|prep|conj|pron|num|art|aux|int)\\."), "\n$1.")
+    .replace(meaningPartOfSpeech, "\n$1.")
     .lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
 
 fun cjkPunctuation(raw: String): String {
@@ -218,25 +223,6 @@ fun cjkPunctuation(raw: String): String {
             } else append(char)
         }
     }
-}
-
-private fun wordScore(target: String, candidate: String): Int {
-    val a = target.lowercase()
-    val b = candidate.lowercase()
-    val prefix = if (a.firstOrNull() == b.firstOrNull()) -3 else 0
-    val suffix = if (a.length > 2 && b.length > 2 && a.endsWith(b.takeLast(2))) -2 else 0
-    var previous = IntArray(b.length + 1) { it }
-    var current = IntArray(b.length + 1)
-    for (i in a.indices) {
-        current[0] = i + 1
-        for (j in b.indices) current[j + 1] = minOf(
-            current[j] + 1, previous[j + 1] + 1, previous[j] + if (a[i] == b[j]) 0 else 1,
-        )
-        val row = previous
-        previous = current
-        current = row
-    }
-    return previous.last() * 4 + abs(a.length - b.length) + prefix + suffix
 }
 
 /** Loopback verify uses the same non-empty placeholder as the Swift client. Remote calls keep the trimmed user key. */
@@ -276,6 +262,11 @@ fun selectReadingWords(words: List<Word>, reviews: Map<String, Review>, rotation
 
 /** A tab's queue survives navigation. The owner publishes a new revision after a mutation. */
 class StudySession(private val pool: List<Word>, state: UserState, now: Long) {
+    private val poolIndex by lazy(LazyThreadSafetyMode.NONE) { WordPoolIndex(pool) }
+    private fun makeQuestion(word: Word, kind: QuestionKind, removed: Set<String>, retry: Boolean = false) =
+        if (kind == QuestionKind.Spelling) Question(word, kind, emptyList(), 0, retry)
+        else poolIndex.question(word, kind, retry, removed)
+
     private val questions = mutableListOf<Question>()
     private val history = ArrayDeque<Question>()
     private val scored = mutableSetOf<String>()
@@ -297,10 +288,9 @@ class StudySession(private val pool: List<Word>, state: UserState, now: Long) {
     private fun refill(state: UserState, now: Long) {
         if (size - index > 5) return
         val remaining = pool.filter { it.id !in queued && it.id !in scored }
-        val allowed = pool.filterNot { it.id in state.removed }
         val kinds = state.preferences.kinds
         eligible(remaining, state, now, 16 - (size - index)).forEach { word ->
-            questions.add(question(word, kinds[serial++ % kinds.size], allowed))
+            questions.add(makeQuestion(word, kinds[serial++ % kinds.size], state.removed))
             queued.add(word.id)
         }
     }
@@ -309,12 +299,11 @@ class StudySession(private val pool: List<Word>, state: UserState, now: Long) {
         val fromCards = mode == "swipe"
         mode = state.preferences.learningMode
         if (state.preferences.cards) return
-        val allowed = pool.filterNot { it.id in state.removed }
         val kinds = state.preferences.kinds
         for (i in index until size) {
             if (i == index && (!fromCards || wrong)) continue
             val old = questions[i]
-            questions[i] = question(old.word, kinds[serial++ % kinds.size], allowed, old.retry)
+            questions[i] = makeQuestion(old.word, kinds[serial++ % kinds.size], state.removed, old.retry)
         }
         if (fromCards) startedAt = now
     }
@@ -348,7 +337,7 @@ class StudySession(private val pool: List<Word>, state: UserState, now: Long) {
         if (!wrong) return
         if (!skip) {
             val kind = state.preferences.kinds.firstOrNull { it != q.kind } ?: QuestionKind.Spelling
-            val retry = question(q.word, kind, pool.filterNot { it.id in state.removed }, retry = true)
+            val retry = makeQuestion(q.word, kind, state.removed, retry = true)
             questions.add((index + Random.nextInt(4, 7)).coerceAtMost(size), retry)
         }
         advance(state, now)
@@ -357,7 +346,7 @@ class StudySession(private val pool: List<Word>, state: UserState, now: Long) {
     fun back(state: UserState, now: Long) {
         if (wrong) return
         val prior = history.removeLastOrNull() ?: return
-        questions.add(index, question(prior.word, prior.kind, pool.filterNot { it.id in state.removed }, retry = true))
+        questions.add(index, makeQuestion(prior.word, prior.kind, state.removed, retry = true))
         reset(now)
     }
 

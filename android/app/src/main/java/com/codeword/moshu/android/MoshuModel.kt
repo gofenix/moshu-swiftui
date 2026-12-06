@@ -41,6 +41,8 @@ class MoshuModel(application: Application) : AndroidViewModel(application) {
     private var session: StudySession? = null
     private var writable = true
     private var generation = 0
+    private val statisticsCache = StudyStatisticsCache()
+    internal fun statistics() = statisticsCache.get(state, now())
 
     var state by mutableStateOf(UserState()); private set
     var tab by mutableStateOf(Tab.Learn); private set

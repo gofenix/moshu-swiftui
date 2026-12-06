@@ -121,10 +121,10 @@ class AlignTest {
     }
 
     @Test fun consolidatingSwatchChartEndsAndReduceMotion() {
-        assertEquals(0xFFB9C9DC.toInt(), paperPalette(false).consolidating.toArgb())
-        assertEquals(0xFF576B85.toInt(), paperPalette(true).consolidating.toArgb())
-        assertEquals(0xFFB9C9DC.toInt(), consolidatingSwatch(false).toArgb())
-        assertEquals(0xFF576B85.toInt(), consolidatingSwatch(true).toArgb())
+        assertEquals(0xFFC8C2B4.toInt(), paperPalette(false).consolidating.toArgb())
+        assertEquals(0xFF4A463E.toInt(), paperPalette(true).consolidating.toArgb())
+        assertEquals(0xFFC8C2B4.toInt(), consolidatingSwatch(false).toArgb())
+        assertEquals(0xFF4A463E.toInt(), consolidatingSwatch(true).toArgb())
         assertEquals(0, chartDay(0, forward = false))
         assertEquals(1, chartDay(0, forward = true))
         assertEquals(13, chartDay(13, forward = true))

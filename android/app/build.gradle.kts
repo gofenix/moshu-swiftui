@@ -38,6 +38,7 @@ kotlin { jvmToolchain(17) }
 
 tasks.withType<Test>().configureEach {
     testLogging.events("passed", "failed", "skipped")
+    testLogging.showStandardStreams = true
 }
 
 val syncSharedResources by tasks.registering(Sync::class) {
@@ -57,6 +58,10 @@ val syncSharedResources by tasks.registering(Sync::class) {
     from(repository.resolve("App/Assets.xcassets/AppIcon.appiconset/AppIcon.png")) {
         into("drawable-nodpi")
         rename { "moshu_icon.png" }
+    }
+    from(repository.resolve("App/Assets.xcassets/PaperGrain.imageset/paper-grain.png")) {
+        into("drawable-nodpi")
+        rename { "paper_grain.png" }
     }
 }
 

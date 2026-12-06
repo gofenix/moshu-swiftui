@@ -1,6 +1,7 @@
 package com.codeword.moshu.android
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
@@ -18,6 +19,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +31,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -39,6 +42,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
@@ -53,11 +57,11 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
-internal fun LearnPage(model: MoshuModel) {
+internal fun LearnPage(model: MoshuModel, keyboard: Boolean) {
     val frame = model.study
     val cards = model.state.preferences.cards
     val q = frame.current
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = if (keyboard) 0.dp else 84.dp)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 model.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -87,13 +91,15 @@ internal fun LearnPage(model: MoshuModel) {
                 Ink(model.book?.name ?: "单词", 12, color = paper.muted, font = Typeface.System, maxLines = 1)
             }
             if (q != null && !model.loading) {
-                IconControl(
-                    if (cards) "quiz_outlined" else "swipe_vertical_rounded",
-                    if (cards) "切换到选择题" else "切换到卡片",
-                    Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 24.dp).testTag("learning-mode"),
-                    glyphColor = paper.muted,
+                val label = if (cards) "切换到选择题" else "切换到卡片"
+                LiquidGlassSurface(
+                    CircleShape,
+                    Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 24.dp).size(44.dp)
+                        .testTag("learning-mode").semantics { contentDescription = label }.press {
+                            model.setPreferences(model.state.preferences.copy(learningMode = if (cards) "quiz" else "swipe"))
+                        },
                 ) {
-                    model.setPreferences(model.state.preferences.copy(learningMode = if (cards) "quiz" else "swipe"))
+                    Glyph(if (cards) "quiz_outlined" else "swipe_vertical_rounded", 22, paper.muted)
                 }
             }
         }
@@ -153,12 +159,16 @@ private fun WordHeader(word: Word, play: () -> Unit) {
             word.word, size, Modifier.fillMaxWidth().testTag("question-prompt"),
             font = Typeface.English, align = TextAlign.Center, lineHeight = (size * 1.30).toInt(),
         )
-        if (word.phonetic.isNotBlank()) {
-            Gap(8)
-            Ink(word.phonetic, 15, color = paper.muted)
-        }
         Gap(8)
-        IconControl("volume_up_outlined", "播放发音", action = play)
+        LiquidGlassSurface(CircleShape, Modifier.heightIn(min = 44.dp)
+            .semantics { contentDescription = "播放发音" }.press(action = play)) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (word.phonetic.isNotBlank()) Ink(word.phonetic, 15, color = paper.muted)
+                Glyph("volume_up_outlined", 16, paper.primary)
+                if (word.phonetic.isBlank()) Ink("发音", 13, color = paper.muted)
+            }
+        }
     }
 }
 
@@ -171,6 +181,7 @@ private fun BigSpeaker(play: () -> Unit) {
 
 @Composable
 private fun Quiz(model: MoshuModel, question: Question) {
+    val reduceMotion = rememberReduceMotion()
     var chosen by remember(question.id) { mutableIntStateOf(-1) }
     var typed by remember(question.id) { mutableStateOf("") }
     var focused by remember(question.id) { mutableStateOf(false) }
@@ -191,7 +202,7 @@ private fun Quiz(model: MoshuModel, question: Question) {
     LaunchedEffect(question.id, chosen) {
         if (chosen >= 0) {
             val right = chosen == question.correctIndex
-            delay(if (right) 480 else 320)
+            if (!reduceMotion) delay(if (right) 120 else 100)
             model.answer(if (right) if (question.retry) 3 else 4 else 0, question = question)
             chosen = -1
         }
@@ -260,7 +271,7 @@ private fun Quiz(model: MoshuModel, question: Question) {
                         StudyOption(
                             index, option, optionHeight,
                             picked = chosen == index, correct = index == question.correctIndex,
-                            showCorrect = chosen >= 0, enabled = chosen < 0,
+                            showCorrect = chosen >= 0, enabled = chosen < 0, reduceMotion = reduceMotion,
                         ) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             chosen = index
@@ -283,7 +294,7 @@ private fun Meaning(word: Word, base: Int = 26) {
 @Composable
 private fun StudyOption(
     index: Int, option: String, height: androidx.compose.ui.unit.Dp,
-    picked: Boolean, correct: Boolean, showCorrect: Boolean, enabled: Boolean, action: () -> Unit,
+    picked: Boolean, correct: Boolean, showCorrect: Boolean, enabled: Boolean, reduceMotion: Boolean, action: () -> Unit,
 ) {
     val tone = if (correct) paper.primary else paper.danger
     val background = when {
@@ -292,14 +303,30 @@ private fun StudyOption(
         showCorrect && correct -> paper.primarySoft.copy(alpha = 0.40f)
         else -> paper.surface
     }
+    val shake = remember { Animatable(0f) }
+    LaunchedEffect(picked, correct, reduceMotion) {
+        if (picked && !correct && !reduceMotion) {
+            shake.animateTo(0f, keyframes {
+                durationMillis = 100
+                -3f at 18
+                3f at 42
+                -1.5f at 68
+                0f at 100
+            })
+        } else shake.snapTo(0f)
+    }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = height).testTag("answer-$index").clip(edge).background(background)
-            .then(if (picked || showCorrect && correct) Modifier.border(1.dp, tone, edge) else Modifier)
+        Modifier.fillMaxWidth().heightIn(min = height).testTag("answer-$index")
+            .graphicsLayer { translationX = shake.value.dp.toPx() }
+            .letterpress(RoundedCornerShape(10.dp), background,
+                if (picked || showCorrect && correct) tone else paper.hairline,
+                if (picked || showCorrect && correct) 1.dp else 0.5.dp)
             .press(enabled, action = action).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Ink(('A' + index).toString(), 15, Modifier.width(22.dp), color = if (picked) tone else paper.muted, font = Typeface.English)
+        Ink(('A' + index).toString(), 15, Modifier.width(22.dp), color = paper.subtle, font = Typeface.English)
+        Box(Modifier.size(0.5.dp, 18.dp).background(paper.divider))
         Ink(cjkPunctuation(option), 16, Modifier.weight(1f), color = if (picked && !correct) tone else paper.ink)
         if (picked) Glyph(if (correct) "check_circle_outline" else "cancel_rounded", 18, tone)
     }
@@ -314,7 +341,9 @@ private fun WrongPage(model: MoshuModel, question: Question) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             WordHeader(question.word) { model.speak(question.word) }
-            Gap(28)
+            Gap(14)
+            Box(Modifier.size(36.dp, 0.5.dp).background(paper.divider))
+            Gap(14)
             Ink(displayMeaning(question.word.translation), 18, Modifier.fillMaxWidth().testTag("reveal-meaning"),
                 align = TextAlign.Center, medium = true, lineHeight = 25)
             Example(model, question.word, 24)
@@ -339,6 +368,7 @@ private fun WrongPage(model: MoshuModel, question: Question) {
 private fun Cards(model: MoshuModel, question: Question, previous: Word?, next: Word?) {
     var offset by remember(question.id) { mutableFloatStateOf(0f) }
     var moving by remember(question.id) { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val largeText = density.fontScale > 1.25f
@@ -357,15 +387,22 @@ private fun Cards(model: MoshuModel, question: Question, previous: Word?, next: 
             }.pointerInput(question.id, height, previous?.id, next?.id, reduceMotion) {
                 var travel = 0f
                 var tracker = VelocityTracker()
+                var detent = false
                 detectVerticalDragGestures(
-                    onDragStart = { travel = 0f; tracker = VelocityTracker() },
+                    onDragStart = { travel = 0f; tracker = VelocityTracker(); detent = false },
                     onVerticalDrag = { change, delta ->
                         if (!moving) {
                             change.consume()
                             tracker.addPosition(change.uptimeMillis, change.position)
                             travel += delta
                             val atEdge = travel > 0 && previous == null || travel < 0 && next == null
-                            offset = if (atEdge) travel * 0.30f else travel
+                            if (!reduceMotion) {
+                                offset = if (atEdge) travel * 0.30f else travel
+                                if (!atEdge && !detent && abs(offset) > height * 0.14f) {
+                                    detent = true
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
                         }
                     },
                     onDragCancel = { if (!moving) offset = 0f },
@@ -394,15 +431,22 @@ private fun Cards(model: MoshuModel, question: Question, previous: Word?, next: 
                 )
             },
         ) {
+            fun Modifier.cardPhysics(incoming: Boolean) = if (reduceMotion) this else graphicsLayer {
+                val progress = (abs(offset) / height).coerceIn(0f, 1f)
+                val scale = if (incoming) 0.965f + progress * 0.035f else 1f - progress * 0.035f
+                scaleX = scale
+                scaleY = scale
+                if (!incoming) alpha = 1f - progress * 0.14f
+            }
             if (previous != null && offset > 0f) CardContent(
                 model, previous, top, Modifier.offset { IntOffset(0, (-height + offset).roundToInt()) }
-                    .semantics { hideFromAccessibility() }, false, false,
+                    .cardPhysics(incoming = true).semantics { hideFromAccessibility() }, false, false,
             )
             if (next != null && offset < 0f) CardContent(
                 model, next, top, Modifier.offset { IntOffset(0, (height + offset).roundToInt()) }
-                    .semantics { hideFromAccessibility() }, false, false,
+                    .cardPhysics(incoming = true).semantics { hideFromAccessibility() }, false, false,
             )
-            CardContent(model, question.word, top, Modifier.offset { IntOffset(0, offset.roundToInt()) }, true, largeText)
+            CardContent(model, question.word, top, Modifier.offset { IntOffset(0, offset.roundToInt()) }.cardPhysics(incoming = false), true, largeText)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.codeword.moshu.android
 
+import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -9,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -20,7 +22,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
@@ -51,31 +74,34 @@ import androidx.compose.ui.window.DialogProperties
 
 data class Palette(
     val paper: Color, val surface: Color, val mutedSurface: Color,
-    val ink: Color, val muted: Color, val subtle: Color, val divider: Color,
+    val ink: Color, val muted: Color, val subtle: Color, val divider: Color, val hairline: Color,
     val primary: Color, val primarySoft: Color, val sage: Color,
     val danger: Color, val warning: Color, val consolidating: Color,
 )
 
-/** Light #B9C9DC and dark #576B85 match the Swift “待巩固” swatch. */
-internal fun consolidatingSwatch(dark: Boolean) = if (dark) Color(0xFF576B85) else Color(0xFFB9C9DC)
+internal fun consolidatingSwatch(dark: Boolean) = if (dark) Color(0xFF4A463E) else Color(0xFFC8C2B4)
 
 private val light = Palette(
-    Color(0xFFF5F4ED), Color(0xFFFAF9F5), Color(0xFFE8E6DC), Color(0xFF141413),
-    Color(0xFF6B6A64), Color(0xFF706F68), Color(0xFFD8D6CC), Color(0xFF1B365D),
-    Color(0xFFE4ECF5), Color(0xFF5C7595), Color(0xFFB53333), Color(0xFF815D2C),
-    consolidatingSwatch(false),
+    paper = Color(0xFFF5F4ED), surface = Color(0xFFFCFBF7), mutedSurface = Color(0xFFECEAE0),
+    ink = Color(0xFF1C1B18), muted = Color(0xFF6E6A61), subtle = Color(0xFF918C81),
+    divider = Color(0xFFDDD9CC), hairline = Color(0x121C1B18),
+    primary = Color(0xFF1B365D), primarySoft = Color(0xFFECEAE0), sage = Color(0xFF6E7F96),
+    danger = Color(0xFFA63A32), warning = Color(0xFF8A6530), consolidating = consolidatingSwatch(false),
 )
 private val dark = Palette(
-    Color(0xFF141413), Color(0xFF242422), Color(0xFF30302E), Color(0xFFF5F4ED),
-    Color(0xFFBCBBB3), Color(0xFFABA99F), Color(0xFF484842), Color(0xFFA5BEDD),
-    Color(0xFF25364B), Color(0xFF8EA7C7), Color(0xFFF0A39A), Color(0xFFD7BB91),
-    consolidatingSwatch(true),
+    paper = Color(0xFF151412), surface = Color(0xFF1F1E1B), mutedSurface = Color(0xFF2A2824),
+    ink = Color(0xFFF2EFE6), muted = Color(0xFFACA79B), subtle = Color(0xFF7D786E),
+    divider = Color(0xFF33302B), hairline = Color(0x17F2EFE6),
+    primary = Color(0xFFC7D6EA), primarySoft = Color(0xFF292723), sage = Color(0xFF8A9BB0),
+    danger = Color(0xFFE28B82), warning = Color(0xFFD4B483), consolidating = consolidatingSwatch(true),
 )
 
 internal fun paperPalette(darkMode: Boolean) = if (darkMode) dark else light
 
 val LocalPaper = staticCompositionLocalOf { light }
 val paper: Palette @Composable get() = LocalPaper.current
+internal val darkPaper: Boolean @Composable get() = paper === dark
+internal val LocalGlassBackdrop = staticCompositionLocalOf<GraphicsLayer?> { null }
 val edge = RoundedCornerShape(8.dp)
 private val iconFont = FontFamily(Font(R.font.material_icons))
 @OptIn(ExperimentalTextApi::class)
@@ -92,6 +118,65 @@ private val latin = FontFamily(
 @Composable
 fun PaperTheme(darkMode: Boolean, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPaper provides paperPalette(darkMode), content = content)
+}
+
+@Composable
+internal fun PaperBackdrop(modifier: Modifier = Modifier) {
+    val resources = LocalContext.current.resources
+    val grain = remember(resources) {
+        ShaderBrush(ImageShader(ImageBitmap.imageResource(resources, R.drawable.paper_grain), TileMode.Repeated, TileMode.Repeated))
+    }
+    val opacity = if (darkPaper) 0.05f else 0.14f
+    Canvas(modifier.background(paper.paper)) {
+        drawRect(grain, alpha = opacity, blendMode = BlendMode.Multiply)
+    }
+}
+
+/** The captured page is a sibling, never an ancestor that records this surface back into itself. */
+@Composable
+internal fun LiquidGlassSurface(shape: Shape, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val backdrop = LocalGlassBackdrop.current
+    val dark = darkPaper
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val sheen = remember(dark) {
+        Brush.verticalGradient(if (dark) listOf(Color(0xA62A2824), Color(0x881A1917))
+            else listOf(Color(0xB8FCFBF7), Color(0x90F5F4ED)))
+    }
+    val rim = remember(dark) {
+        Brush.verticalGradient(if (dark) listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.14f))
+            else listOf(Color.White.copy(alpha = 0.88f), Color(0x221C1B18), Color.White.copy(alpha = 0.45f)))
+    }
+    Box(
+        modifier.shadow(10.dp, shape, ambientColor = Color(0x181C1B18), spotColor = Color(0x1F1C1B18))
+            .clip(shape).border(1.dp, rim, shape)
+            .onGloballyPositioned { origin = it.positionInRoot() },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (Build.VERSION.SDK_INT >= 31 && backdrop != null) {
+            // Supply the blur kernel with pixels beyond the visible shape so the rim
+            // doesn't sample a transparent edge. Only the outer glass clips the result.
+            Box(Modifier.matchParentSize()
+                .layoutWithGlassBleed()
+                .blur(20.dp, BlurredEdgeTreatment.Unbounded)
+                .drawBehind {
+                    val bleed = glassBleed.toPx()
+                    translate(-origin.x + bleed, -origin.y + bleed) { drawLayer(backdrop) }
+                })
+            Box(Modifier.matchParentSize().background(sheen))
+        } else {
+            Box(Modifier.matchParentSize().background(paper.surface.copy(alpha = 0.92f)))
+        }
+        content()
+    }
+}
+
+private val glassBleed = 24.dp
+private fun Modifier.layoutWithGlassBleed() = layout { measurable, constraints ->
+    val bleed = glassBleed.roundToPx()
+    val width = constraints.maxWidth + 2 * bleed
+    val height = constraints.maxHeight + 2 * bleed
+    val layer = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, height))
+    layout(constraints.maxWidth, constraints.maxHeight) { layer.place(-bleed, -bleed) }
 }
 
 internal enum class Typeface { Paper, English, System, Icon }
@@ -181,9 +266,23 @@ internal fun PaperCard(
     spacing: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
-        modifier.fillMaxWidth().clip(edge).background(paper.surface).padding(padding),
+        modifier.fillMaxWidth().letterpress(RoundedCornerShape(12.dp)).padding(padding),
         verticalArrangement = Arrangement.spacedBy(spacing), content = content,
     )
+}
+
+@Composable
+internal fun Modifier.letterpress(
+    shape: Shape, fill: Color = paper.surface, borderColor: Color = paper.hairline, borderWidth: Dp = 0.5.dp,
+): Modifier {
+    val highlight = Color.White.copy(alpha = if (darkPaper) 0.07f else 0.65f)
+    return shadow(3.dp, shape, ambientColor = Color(0x121C1B18), spotColor = Color(0x121C1B18))
+        .clip(shape).background(fill).border(borderWidth, borderColor, shape)
+        .drawBehind {
+            val band = 2.dp.toPx()
+            drawRect(Brush.verticalGradient(listOf(highlight, Color.Transparent), 0f, band),
+                size = Size(size.width, band))
+        }
 }
 
 @Composable internal fun Gap(size: Int) = Spacer(Modifier.height(size.dp))
@@ -214,11 +313,13 @@ internal fun TabPage(
     title: String, scroll: androidx.compose.foundation.ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val hairline by animateFloatAsState(if (scroll.value > 8) 1f else 0f, label = "header hairline")
     Column(Modifier.fillMaxSize()) {
         Header(title)
+        Rule(Modifier.alpha(hairline))
         Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(horizontal = 24.dp)
-                .padding(top = 16.dp, bottom = 32.dp),
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).navigationBarsPadding()
+                .padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 108.dp),
             content = content,
         )
     }
@@ -226,8 +327,9 @@ internal fun TabPage(
 
 @Composable
 internal fun SoftTag(text: String, modifier: Modifier = Modifier) {
-    Ink(text, 12, modifier.clip(RoundedCornerShape(4.dp)).background(paper.primarySoft)
-        .padding(horizontal = 8.dp, vertical = 4.dp), color = paper.primary, medium = true, font = Typeface.System)
+    Ink(text, 12, modifier.clip(CircleShape).background(paper.mutedSurface)
+        .border(0.5.dp, paper.hairline, CircleShape).padding(horizontal = 8.dp, vertical = 4.dp),
+        color = paper.primary, medium = true, font = Typeface.System)
 }
 
 @Composable
@@ -317,17 +419,25 @@ internal fun EmptyHint(icon: String, message: String, modifier: Modifier = Modif
 
 @Composable
 internal fun BottomStrip(content: @Composable RowScope.() -> Unit) {
-    Rule()
-    Row(
-        Modifier.fillMaxWidth().background(paper.paper).padding(horizontal = 24.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, content = content,
-    )
+    LiquidGlassSurface(RoundedCornerShape(22.dp), Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, content = content,
+        )
+    }
 }
 
 @Composable
-internal fun TabSymbol(tab: Tab, color: Color) {
-    if (tab == Tab.Settings) {
-        Glyph("settings_outlined", 27, color)
+internal fun TabSymbol(tab: Tab, color: Color, filled: Boolean) {
+    if (filled || tab == Tab.Settings) {
+        val icon = when (tab) {
+            Tab.Learn -> "menu_book"
+            Tab.Reading -> "article"
+            Tab.Statistics -> "insert_chart"
+            Tab.Books -> "library_books"
+            Tab.Settings -> if (filled) "settings" else "settings_outlined"
+        }
+        Glyph(icon, 26, color)
         return
     }
     Canvas(Modifier.size(26.dp)) {
