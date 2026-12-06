@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MoshuCore
 
 @main struct MoshuApp: App {
@@ -41,10 +42,13 @@ struct RootView: View {
     @State private var bookCategory = "全部"
     @State private var statisticsMinutes = false
     @State private var statisticsDay = 13
+    @State private var keyboardOpen = false
+    private let tabBarHeight: CGFloat = 72
+
     var body: some View {
         @Bindable var navigation = navigation
         NavigationStack(path: $navigation.path) {
-            VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
                 ZStack {
                     let learning = model.destination == .learn
                     LearnView()
@@ -59,7 +63,9 @@ struct RootView: View {
                     case .settings: SettingsView()
                     case .learn, nil: EmptyView()
                     }
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, keyboardOpen ? 0 : tabBarHeight)
                 HStack(spacing: 0) {
                     ForEach(Destination.allCases) { item in
                         let selected = model.destination == item
@@ -69,14 +75,18 @@ struct RootView: View {
                                     .frame(width: 44, height: 30)
                                 Text(verbatim: item.rawValue).font(.system(size: 10, weight: .medium))
                             }.foregroundStyle(selected ? Theme.primary : Theme.muted)
-                                .frame(maxWidth: .infinity).frame(height: 72).contentShape(Rectangle())
+                                .frame(maxWidth: .infinity).frame(height: tabBarHeight).contentShape(Rectangle())
                         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(item.rawValue).accessibilityIdentifier("tab-" + item.id)
                             .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
-                .frame(height: 72)
+                .frame(height: tabBarHeight)
                 .background(Theme.paper.ignoresSafeArea(edges: .bottom))
                 .overlay(alignment: .top) { Rectangle().fill(Theme.divider).frame(height: 0.5) }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+                .opacity(keyboardOpen ? 0 : 1)
+                .allowsHitTesting(!keyboardOpen)
+                .accessibilityHidden(keyboardOpen)
             }
             .paperPage()
             .navigationDestination(for: AppRoute.self) { route in
@@ -89,6 +99,12 @@ struct RootView: View {
                 }.paperPage()
             }
         }.tint(Theme.primary).foregroundStyle(Theme.ink)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+            keyboardOpen = keyboardOccludesBottom(notification)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardOpen = false
+        }
         .overlay(alignment: .bottom) {
             if let notice = model.notice { Text(verbatim: notice).font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.surface).padding(.horizontal, 20).padding(.vertical, 12).background(Theme.ink, in: Capsule()).padding(.horizontal, 24).padding(.bottom, 92).allowsHitTesting(false) }
         }
@@ -96,6 +112,20 @@ struct RootView: View {
         .alert("操作未完成", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button("好") { model.error = nil }
         } message: { Text(verbatim: model.error ?? "") }
+    }
+
+    private func keyboardOccludesBottom(_ notification: Notification) -> Bool {
+        guard let endFrame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+              let scene = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive && $0.keyWindow != nil }),
+              let window = scene.keyWindow else { return false }
+
+        let screen = notification.object as? UIScreen ?? scene.screen
+        guard screen === scene.screen else { return false }
+        let frame = window.convert(endFrame, from: screen.coordinateSpace)
+        let overlap = window.bounds.intersection(frame)
+        return !overlap.isEmpty && overlap.height > 10 && overlap.maxY >= window.bounds.maxY - 10
     }
 }
 
