@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 private fun MoshuApp(model: MoshuModel) {
     var memory by rememberSaveable(stateSaver = screenMemorySaver) { mutableStateOf(ScreenMemory()) }
     val pop: () -> Unit = {
@@ -80,6 +80,15 @@ private fun MoshuApp(model: MoshuModel) {
     val paperLayer = rememberGraphicsLayer()
     val backdrop = rememberGraphicsLayer()
     val isTabs = memory.screen == ShownScreen.Tabs
+    val safeTopAndSides = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    val imeInsets = WindowInsets.ime
+    val navigationInsets = WindowInsets.navigationBars
+    val pageInsets = if (isTabs) safeTopAndSides.union(imeInsets)
+        else safeTopAndSides.union(navigationInsets).union(imeInsets)
+    // Preserve the inset consumer when routes change. Inserting a consumer before
+    // imePadding can make Compose's consumed-insets providers feed back into each other.
+    val stablePageInsets = remember { MutableWindowInsets(pageInsets) }
+    SideEffect { stablePageInsets.insets = pageInsets }
 
     Box(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         Box(Modifier.matchParentSize().drawWithContent {
@@ -87,16 +96,17 @@ private fun MoshuApp(model: MoshuModel) {
             if (!isTabs) drawLayer(paperLayer)
         }) { PaperBackdrop(Modifier.fillMaxSize()) }
 
-        val capture = if (isTabs) Modifier.drawWithContent {
-            backdrop.record {
-                drawLayer(paperLayer)
-                this@drawWithContent.drawContent()
+        Box(Modifier.fillMaxSize().drawWithContent {
+            if (isTabs) {
+                backdrop.record {
+                    drawLayer(paperLayer)
+                    this@drawWithContent.drawContent()
+                }
+                drawLayer(backdrop)
+            } else {
+                drawContent()
             }
-            drawLayer(backdrop)
-        } else Modifier
-        Box(Modifier.fillMaxSize().then(capture)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .then(if (isTabs) Modifier else Modifier.navigationBarsPadding()).imePadding()) {
+        }.windowInsetsPadding(stablePageInsets)) {
             CompositionLocalProvider(LocalGlassBackdrop provides paperLayer) {
                 when (memory.screen) {
                     ShownScreen.Ai -> AiSettingsPage(model, memory, { next ->

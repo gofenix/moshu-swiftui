@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,7 +138,8 @@ internal fun PaperBackdrop(modifier: Modifier = Modifier) {
 internal fun LiquidGlassSurface(shape: Shape, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val backdrop = LocalGlassBackdrop.current
     val dark = darkPaper
-    var origin by remember { mutableStateOf(Offset.Zero) }
+    // Only the blur draw block observes this position. Equal placements leave it unchanged.
+    val origin = remember { mutableStateOf<Offset?>(null) }
     val sheen = remember(dark) {
         Brush.verticalGradient(if (dark) listOf(Color(0xA62A2824), Color(0x881A1917))
             else listOf(Color(0xB8FCFBF7), Color(0x90F5F4ED)))
@@ -149,7 +151,7 @@ internal fun LiquidGlassSurface(shape: Shape, modifier: Modifier = Modifier, con
     Box(
         modifier.shadow(10.dp, shape, ambientColor = Color(0x181C1B18), spotColor = Color(0x1F1C1B18))
             .clip(shape).border(1.dp, rim, shape)
-            .onGloballyPositioned { origin = it.positionInRoot() },
+            .onGloballyPositioned { origin.value = it.positionInRoot() },
         contentAlignment = Alignment.Center,
     ) {
         if (Build.VERSION.SDK_INT >= 31 && backdrop != null) {
@@ -159,8 +161,9 @@ internal fun LiquidGlassSurface(shape: Shape, modifier: Modifier = Modifier, con
                 .layoutWithGlassBleed()
                 .blur(20.dp, BlurredEdgeTreatment.Unbounded)
                 .drawBehind {
+                    val position = origin.value ?: return@drawBehind
                     val bleed = glassBleed.toPx()
-                    translate(-origin.x + bleed, -origin.y + bleed) { drawLayer(backdrop) }
+                    translate(-position.x + bleed, -position.y + bleed) { drawLayer(backdrop) }
                 })
             Box(Modifier.matchParentSize().background(sheen))
         } else {
@@ -173,10 +176,17 @@ internal fun LiquidGlassSurface(shape: Shape, modifier: Modifier = Modifier, con
 private val glassBleed = 24.dp
 private fun Modifier.layoutWithGlassBleed() = layout { measurable, constraints ->
     val bleed = glassBleed.roundToPx()
-    val width = constraints.maxWidth + 2 * bleed
-    val height = constraints.maxHeight + 2 * bleed
-    val layer = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, height))
-    layout(constraints.maxWidth, constraints.maxHeight) { layer.place(-bleed, -bleed) }
+    // This is a decor-only matchParentSize child. An unconstrained axis has no
+    // intrinsic size to fill, so use its minimum instead of the infinity sentinel.
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+    val height = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
+    val paddedWidth = width + 2 * bleed
+    val paddedHeight = height + 2 * bleed
+    val layer = measurable.measure(Constraints.fitPrioritizingWidth(
+        minWidth = paddedWidth, maxWidth = paddedWidth,
+        minHeight = paddedHeight, maxHeight = paddedHeight,
+    ))
+    layout(width, height) { layer.place(-bleed, -bleed) }
 }
 
 internal enum class Typeface { Paper, English, System, Icon }
