@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreText
+import UIKit
 
 // Kami-inspired semantic tokens, shared by all five screens.
 enum Theme {
@@ -9,18 +10,20 @@ enum Theme {
             return UIColor(red: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: traits.userInterfaceStyle == .dark ? darkAlpha ?? alpha : alpha)
         })
     }
-    static let paper = color(0xF5F4ED, 0x141413)
-    static let surface = color(0xFAF9F5, 0x242422)
-    static let mutedSurface = color(0xE8E6DC, 0x30302E)
-    static let ink = color(0x141413, 0xF5F4ED)
-    static let muted = color(0x6B6A64, 0xBCBBB3)
-    static let subtle = color(0x706F68, 0xABA99F)
-    static let divider = color(0xD8D6CC, 0x484842)
-    static let primary = color(0x1B365D, 0xA5BEDD)
-    static let primarySoft = color(0xE4ECF5, 0x25364B)
-    static let sage = color(0x5C7595, 0x8EA7C7)
-    static let danger = color(0xB53333, 0xF0A39A)
-    static let warning = color(0x815D2C, 0xD7BB91)
+    static let paper = color(0xF5F4ED, 0x151412)
+    static let surface = color(0xFCFBF7, 0x1F1E1B)
+    static let mutedSurface = color(0xECEAE0, 0x2A2824)
+    static let ink = color(0x1C1B18, 0xF2EFE6)
+    static let muted = color(0x6E6A61, 0xACA79B)
+    static let subtle = color(0x918C81, 0x7D786E)
+    static let divider = color(0xDDD9CC, 0x33302B)
+    static let hairline = color(0x1C1B18, 0xF2EFE6, alpha: 0.07, darkAlpha: 0.09)
+    static let primary = color(0x1B365D, 0xC7D6EA)
+    static let primarySoft = color(0xECEAE0, 0x292723)
+    static let sage = color(0x6E7F96, 0x8A9BB0)
+    static let sand = color(0xC8C2B4, 0x4A463E)
+    static let danger = color(0xA63A32, 0xE28B82)
+    static let warning = color(0x8A6530, 0xD4B483)
     static func serif(_ size: CGFloat, bold: Bool = true) -> Font {
         .custom(bold ? "Charter-Bold" : "Charter", size: size, relativeTo: .body)
     }
@@ -46,31 +49,88 @@ enum Screen {
     }
 }
 
-struct PaperSurface: View {
-    var tint: Color = .clear
-    private let shape = RoundedRectangle(cornerRadius: 8)
+struct PaperFibers: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
+        if contrast != .increased {
+            Image("PaperGrain").resizable(resizingMode: .tile)
+                .saturation(0).colorMultiply(Color(white: 0.5)).contrast(1.8).brightness(0.5)
+                .blendMode(.multiply).opacity(scheme == .dark ? 0.05 : 0.14)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+}
+
+struct PaperSurface: View {
+    var cornerRadius: CGFloat = 12
+    var tint: Color = .clear
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius)
+        let pixel = 1 / displayScale
         shape.fill(Theme.surface)
-            .overlay { if contrast == .increased { shape.strokeBorder(Theme.ink, lineWidth: 1) } }
+            .shadow(color: contrast == .increased ? .clear : Theme.color(0x1C1B18, 0x000000).opacity(scheme == .dark ? 0.28 : 0.045),
+                    radius: 7, x: 0, y: 2)
             .overlay { shape.fill(tint) }
+            .overlay(alignment: .top) {
+                if contrast != .increased {
+                    // Mask a vertical wash on the inset rim, leaving the face matte.
+                    shape.strokeBorder(.white, lineWidth: pixel)
+                        .mask(alignment: .top) {
+                            LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.06 : 0.55), .clear],
+                                           startPoint: .top, endPoint: .bottom)
+                                .frame(height: cornerRadius)
+                        }
+                }
+            }
+            .overlay { shape.strokeBorder(contrast == .increased ? Theme.ink : Theme.hairline, lineWidth: pixel) }
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
-// Keep call sites shared; the new chrome is opaque ink and paper.
-private struct ChromeSurface<S: Shape>: ViewModifier {
+private struct ChromeSurface<S: InsettableShape>: ViewModifier {
     let shape: S
+    let interactive: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var displayScale
+
     func body(content: Content) -> some View {
-        content.background(Theme.mutedSurface, in: shape)
-            .overlay { if contrast == .increased { shape.stroke(Theme.ink, lineWidth: 1) } }
+        if !reduceTransparency && contrast != .increased {
+            content.glassEffect(.regular.interactive(interactive), in: shape)
+        } else {
+            content.background(Theme.surface, in: shape)
+                .overlay {
+                    shape.strokeBorder(contrast == .increased ? Theme.ink : Theme.divider, lineWidth: 1 / displayScale)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+        }
     }
 }
+
+private struct GlassChromeGroup<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View { GlassEffectContainer(spacing: 0) { content } }
+}
+
 extension View {
-    func chromeSurface<S: Shape>(in shape: S) -> some View {
-        modifier(ChromeSurface(shape: shape))
+    func chromeSurface<S: InsettableShape>(in shape: S, interactive: Bool = false) -> some View {
+        modifier(ChromeSurface(shape: shape, interactive: interactive))
     }
+
+    func glassChromeGroup() -> some View { GlassChromeGroup { self } }
+}
+
+@MainActor enum Haptics {
+    static func select() { UISelectionFeedbackGenerator().selectionChanged() }
+    static func pageDetent() { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.5) }
+    static func answer(correct: Bool) { UIImpactFeedbackGenerator(style: correct ? .light : .soft).impactOccurred() }
+    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.45) }
 }
 
 // Motion follows one grammar: content moves along the page, chrome settles in place.
@@ -121,13 +181,15 @@ struct PrimaryButton: View {
     var enabled = true
     var action: () -> Void
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
         Button(action: action) {
             HStack(spacing: 8) {
                 if let icon { symbol(icon, size: 19) }
                 Text(verbatim: title).font(.system(size: 16, weight: .medium))
-            }.foregroundStyle(enabled ? Theme.paper : Theme.muted).frame(maxWidth: .infinity).frame(minHeight: height)
+            }.foregroundStyle(enabled ? Theme.primary : Theme.muted).frame(maxWidth: .infinity).frame(minHeight: height)
                 .padding(.vertical, 4)
-                .background(enabled ? Theme.primary : Theme.mutedSurface, in: RoundedRectangle(cornerRadius: 8))
+                .background(enabled ? Theme.surface : Theme.mutedSurface, in: shape)
+                .overlay { shape.strokeBorder(enabled ? Theme.primary : .clear, lineWidth: 1) }
         }.buttonStyle(ReplicaPressStyle()).disabled(!enabled)
     }
 }
@@ -141,7 +203,8 @@ struct GlassIconButton: View {
     var body: some View {
         Button(action: action) {
             symbol(icon, size: size).foregroundStyle(color).frame(width: 44, height: 44)
-                .background(Theme.mutedSurface, in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Circle())
+                .chromeSurface(in: Circle(), interactive: true)
         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(label)
     }
 }
@@ -169,14 +232,29 @@ struct PageHeader: View {
 struct TabPage<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scrolled = false
+
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
                 PageHeader(title: title)
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(Theme.divider.opacity(0.65)).frame(height: 0.5)
+                            .opacity(scrolled ? 1 : 0)
+                            .animation(reduceMotion ? nil : Motion.chrome, value: scrolled)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) { content }
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, 16)
-                        .padding(.bottom, 32 + geometry.safeAreaInsets.bottom)
+                        .padding(.bottom, 108 + geometry.safeAreaInsets.bottom)
+                }
+                .ignoresSafeArea(.container, edges: .bottom)
+                .onScrollGeometryChange(for: Bool.self) { scroll in
+                    scroll.contentOffset.y + scroll.contentInsets.top > 4
+                } action: { _, value in
+                    scrolled = value
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -188,7 +266,8 @@ struct SoftTag: View {
     let text: String
     var body: some View {
         Text(verbatim: text).font(.system(size: 12, weight: .medium)).frame(minHeight: 19).foregroundStyle(Theme.primary).padding(.horizontal, 8).padding(.vertical, 4)
-            .background(Theme.primarySoft, in: RoundedRectangle(cornerRadius: 4))
+            .background(Theme.mutedSurface, in: RoundedRectangle(cornerRadius: 4))
+            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.hairline, lineWidth: 0.5) }
     }
 }
 
@@ -215,8 +294,17 @@ struct WordWrap: Layout {
     }
 }
 struct FloatingBar<Content: View>: View {
+    var multiline = false
     @ViewBuilder var content: Content
-    var body: some View { content.padding(8).chromeSurface(in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 24).padding(.vertical, 8) }
+    var body: some View {
+        Group {
+            if multiline {
+                content.padding(8).chromeSurface(in: RoundedRectangle(cornerRadius: 22), interactive: true)
+            } else {
+                content.padding(8).chromeSurface(in: Capsule(), interactive: true)
+            }
+        }.padding(.horizontal, 24).padding(.vertical, 8)
+    }
 }
 
 func symbol(_ name: String, size: CGFloat = 24) -> some View {

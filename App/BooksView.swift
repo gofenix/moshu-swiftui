@@ -3,6 +3,7 @@ import MoshuCore
 
 struct BooksView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var scheme
     @Binding var search: String
     @Binding var category: String
     private let categories = ["编程", "考试英语", "青少年英语", "综合"]
@@ -40,11 +41,11 @@ struct BooksView: View {
     private func categoryChips(horizontalPadding: CGFloat) -> some View {
         HStack(spacing: 6) {
             ForEach(["全部"] + categories, id: \.self) { value in
-                Button { category = value } label: {
+                Button { Haptics.select(); category = value } label: {
                     paperText(value, 12, weight: .semibold).foregroundStyle(category == value ? Theme.primary : Theme.muted)
                         .fixedSize().padding(.horizontal, horizontalPadding).frame(minHeight: 44)
-                        .background(category == value ? Theme.primarySoft : .clear, in: RoundedRectangle(cornerRadius: 4))
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(category == value ? .clear : Theme.divider, lineWidth: 0.8))
+                        .background(category == value ? Theme.surface : Theme.surface.opacity(0.6), in: Capsule())
+                        .overlay { Capsule().strokeBorder(category == value ? Theme.primary : Theme.divider, lineWidth: category == value ? 1 : 0.5) }
                 }.buttonStyle(ReplicaPressStyle()).accessibilityIdentifier("category-" + value)
                     .accessibilityAddTraits(category == value ? .isSelected : [])
             }
@@ -64,7 +65,7 @@ struct BooksView: View {
                     symbol("arrow.right").foregroundStyle(Theme.primary)
                 }
                 GeometryReader { proxy in
-                    ZStack(alignment: .leading) { Theme.mutedSurface; Theme.sage.frame(width: proxy.size.width * Double(progress.learned) / Double(max(1, total))) }.clipShape(Capsule())
+                    ZStack(alignment: .leading) { Theme.mutedSurface; Theme.primary.frame(width: proxy.size.width * Double(progress.learned) / Double(max(1, total))) }.clipShape(Capsule())
                 }.frame(height: 6)
             }
         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("当前词书：\(book.name)")
@@ -84,10 +85,39 @@ struct BooksView: View {
         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(book.name).accessibilityIdentifier("book-" + book.id)
     }
     private func cover(_ book: Book, width: CGFloat, height: CGFloat) -> some View {
-        ZStack {
-            Theme.primarySoft
-            paperText(String(book.name.prefix(1)), width * 0.48, weight: .medium).foregroundStyle(Theme.primary)
-        }.frame(width: width, height: height).clipShape(RoundedRectangle(cornerRadius: 4))
+        let shape = RoundedRectangle(cornerRadius: 4)
+        let mark = monogram(for: book.name)
+        return shape.fill(Theme.mutedSurface)
+            .overlay(alignment: .leading) {
+                HStack(spacing: 0) {
+                    Theme.primary.opacity(scheme == .dark ? 0.85 : 1).frame(width: 3.5)
+                    Theme.ink.opacity(0.14).frame(width: 0.5)
+                }
+            }
+            .overlay(alignment: .trailing) { Theme.surface.frame(width: 1) }
+            .overlay {
+                Text(verbatim: mark.text)
+                    .font(mark.latin ? Theme.serif(width * 0.29) : Theme.paperFont(width * 0.48, weight: .medium))
+                    .foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.58)
+                    .padding(.horizontal, 4)
+            }
+            .frame(width: width, height: height)
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Theme.hairline, lineWidth: 0.5) }
+            .shadow(color: Theme.ink.opacity(0.06), radius: 3, y: 1.5)
             .accessibilityHidden(true)
+    }
+
+    private func monogram(for name: String) -> (text: String, latin: Bool) {
+        let title = name.drop(while: { !$0.isLetter })
+        if let first = title.first, first.isASCII {
+            if title.hasPrefix("C#") { return ("C#", true) }
+            if title.hasPrefix("JavaScript") { return ("JS", true) }
+            let upper = title.prefix(while: { ("A"..."Z").contains($0) })
+            if upper.count >= 2 { return (String(upper.prefix(5)), true) }
+            let word = title.prefix(while: { $0.isASCII && $0.isLetter })
+            return (String(word.prefix(2)), true)
+        }
+        return (title.first.map(String.init) ?? "·", false)
     }
 }

@@ -51,13 +51,17 @@ struct SettingsView: View {
         SettingsRow(icon: icon, title: title, subtitle: subtitle) {
             Toggle(title, isOn: Binding(
                 get: { model.state[keyPath: key] },
-                set: { value in model.commit { $0[keyPath: key] = value } }
+                set: { value in
+                    guard value != model.state[keyPath: key] else { return }
+                    Haptics.select()
+                    model.commit { $0[keyPath: key] = value }
+                }
             ))
             .toggleStyle(.switch)
             .labelsHidden()
             .tint(Theme.primary)
             .accessibilityIdentifier(id)
-        }.onTapGesture { model.commit { $0[keyPath: key].toggle() } }
+        }.onTapGesture { Haptics.select(); model.commit { $0[keyPath: key].toggle() } }
     }
     private func external(_ icon: String, _ title: String, _ subtitle: String, _ url: String) -> some View {
         Button { openURL(URL(string: url)!) } label: { SettingsRow(icon: icon, title: title, subtitle: subtitle) { symbol("chevron.right", size: 20).foregroundStyle(Theme.subtle) } }.buttonStyle(ReplicaPressStyle())
@@ -151,7 +155,7 @@ struct AISettingsView: View {
                     if advanced { TextField("https://api.example.com/v1", text: $baseURL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().configField().accessibilityIdentifier("ai-base-url"); if let endpointError { fieldError(endpointError) } }
                 }.padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 32)
             }.scrollDismissesKeyboard(.interactively)
-            FloatingBar {
+            FloatingBar(multiline: message != nil) {
                 VStack(spacing: 12) {
                     if let message { HStack(alignment: .top, spacing: 8) { symbol("exclamationmark.circle", size: 18); Text(verbatim: message).font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading) }.foregroundStyle(Theme.danger) }
                     PrimaryButton(title: checking ? "正在验证" : "验证并保存", icon: checking ? nil : "checkmark.shield", enabled: !checking) { verifyAndSave() }

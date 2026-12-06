@@ -26,6 +26,7 @@ struct SessionView: View {
     @State private var removing = false
     @State private var selected: Int?
     @State private var dragDy: CGFloat = 0
+    @State private var crossedDetent = false
     @State private var turningPage = false
     @State private var answerTask: Task<Void, Never>?
     @FocusState private var typing: Bool
@@ -52,7 +53,8 @@ struct SessionView: View {
             if session.current != nil {
                 GlassIconButton(icon: cards ? "questionmark.circle" : "hand.draw", label: cards ? "切换到选择题" : "切换到卡片", color: Theme.muted) {
                     guard !turningPage else { return }
-                    answerTask?.cancel(); selected = nil
+                    Haptics.select()
+                    answerTask?.cancel(); selected = nil; dragDy = 0; crossedDetent = false
                     model.commit { $0.preferences.learningMode = cards ? "quiz" : "swipe" }
                 }
                 .contentTransition(.symbolEffect(.replace))
@@ -71,7 +73,7 @@ struct SessionView: View {
             .overlay(alignment: .bottom) { cardMeta }
             .onChange(of: model.state.preferences) { session.preferencesChanged() }
             .onChange(of: model.state.removed) { session.removedChanged() }
-            .onChange(of: session.current?.id) { dragDy = 0; turningPage = false; selected = nil; typing = session.current?.kind == .spelling && !cards }
+            .onChange(of: session.current?.id) { dragDy = 0; crossedDetent = false; turningPage = false; selected = nil; typing = session.current?.kind == .spelling && !cards }
             .onDisappear { answerTask?.cancel(); model.audio.stop() }
             .alert("移除该词？", isPresented: $removing) {
                 Button("取消", role: .cancel) {}
@@ -139,13 +141,15 @@ struct SessionView: View {
                                             let picked = selected == i
                                             let revealed = selected != nil
                                             let tone = feedbackTone(correct: isCorrect)
-                                            HStack(spacing: 12) {
-                                                Text(verbatim: String(UnicodeScalar(65 + i)!)).font(Theme.serif(18, bold: false))
-                                                    .foregroundStyle((picked || (revealed && isCorrect)) ? Theme.paper : Theme.muted)
-                                                    .frame(width: 36, height: 36)
-                                                    .background((picked || (revealed && isCorrect)) ? tone : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+                                            let highlighted = picked || (revealed && isCorrect)
+                                            HStack(spacing: 10) {
+                                                Text(verbatim: String(UnicodeScalar(65 + i)!)).font(Theme.serif(17, bold: highlighted))
+                                                    .foregroundStyle(highlighted ? tone : Theme.subtle)
+                                                    .frame(width: 24)
+                                                Rectangle().fill(Theme.divider.opacity(0.7)).frame(width: 0.5, height: 18)
+                                                    .accessibilityHidden(true)
                                                 paperText(Learning.cjkPunctuation(option), 17).lineSpacing(4).multilineTextAlignment(.leading)
-                                                    .foregroundStyle((picked || (revealed && isCorrect)) ? tone : Theme.ink)
+                                                    .foregroundStyle(highlighted ? tone : Theme.ink)
                                                 Spacer(minLength: 0)
                                                 if revealed && isCorrect {
                                                     symbol("checkmark.circle.fill", size: 20).foregroundStyle(Theme.primary)
@@ -153,14 +157,15 @@ struct SessionView: View {
                                                     symbol("xmark.circle.fill", size: 20).foregroundStyle(Theme.danger)
                                                 }
                                             }.padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 64)
-                                                .contentShape(RoundedRectangle(cornerRadius: 8))
+                                                .contentShape(RoundedRectangle(cornerRadius: 10))
                                                 .background {
-                                                    let tint = revealed && isCorrect ? Theme.primary.opacity(0.14) : picked ? Theme.danger.opacity(0.12) : .clear
-                                                    PaperSurface(tint: tint)
+                                                    PaperSurface(cornerRadius: 10, tint: highlighted ? tone.opacity(0.08) : .clear)
                                                 }
-                                                .overlay(RoundedRectangle(cornerRadius: 8).stroke((picked || (revealed && isCorrect)) ? tone : .clear, lineWidth: 1.1))
+                                                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(highlighted ? tone : .clear, lineWidth: 1) }
                                                 .opacity(revealed && !picked && !isCorrect ? 0.4 : 1)
                                                 .animation(reduceMotion ? nil : Motion.selection, value: selected)
+                                                .modifier(IncorrectAnswerShake(progress: !reduceMotion && picked && !isCorrect ? 1 : 0))
+                                                .animation(reduceMotion ? nil : .linear(duration: 0.24), value: picked && !isCorrect)
                                         }.buttonStyle(ReplicaPressStyle()).disabled(selected != nil).accessibilityIdentifier("answer-\(i)")
                                     }
                                 }
@@ -200,16 +205,12 @@ struct SessionView: View {
         Text(verbatim: word.word).font(Theme.serif(Theme.fittedSize(word.word, base: 48), bold: false)).tracking(-Theme.fittedSize(word.word) * 0.021)
             .lineLimit(1).minimumScaleFactor(0.3).frame(maxWidth: .infinity).accessibilityIdentifier(identifier)
     }
-    /// Shared optical header: word → phonetic → play. Quiz, card, and reveal keep this stack fixed.
-    private func wordHeader(_ word: Word, identifier: String = "question-prompt") -> some View {
+    /// Quiz and card share the title slot; accessories only occupy space below it.
+    private func wordHeader(_ word: Word, identifier: String = "question-prompt", interactive: Bool = true) -> some View {
         VStack(spacing: 0) {
             wordTitle(word, identifier: identifier).frame(height: headingHeight * 0.62, alignment: .bottom)
-            if !word.phonetic.isEmpty {
-                paperText(word.phonetic, 15)
-                    .foregroundStyle(Theme.muted)
-                    .padding(.top, 8)
-            }
-            play(word).padding(.top, 8)
+            PronunciationPill(phonetic: word.phonetic, interactive: interactive) { model.speak(word) }
+                .padding(.top, 8)
         }
         .frame(maxWidth: .infinity)
     }
@@ -221,11 +222,12 @@ struct SessionView: View {
         return paperText(text, Theme.fittedSize(text, base: 26, reference: 12), weight: .medium).lineSpacing(8)
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 16).accessibilityIdentifier("question-prompt")
     }
-    private func play(_ word: Word) -> some View { GlassIconButton(icon: "speaker.wave.2", label: "播放发音") { model.speak(word) } }
+    private func play(_ word: Word) -> some View { PronunciationPill(phonetic: "") { model.speak(word) } }
     private func largePlay(_ word: Word) -> some View {
-        Button { model.speak(word) } label: {
+        Button { Haptics.tap(); model.speak(word) } label: {
             symbol("speaker.wave.2.fill", size: 48).foregroundStyle(Theme.primary).frame(width: 120, height: 120)
-                .chromeSurface(in: Circle())
+                .contentShape(Circle())
+                .chromeSurface(in: Circle(), interactive: true)
         }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音")
     }
     private func wrongDetail(_ q: Question) -> some View {
@@ -233,10 +235,12 @@ struct SessionView: View {
             Spacer(minLength: 8)
             VStack(spacing: 0) {
                 wordHeader(q.word)
-                // Quiet book page: no diagnostic banners. Miss/correct already lived on the options.
+                Rectangle().fill(Theme.ink.opacity(0.25)).frame(width: 36, height: 0.5)
+                    .padding(.top, 16).accessibilityHidden(true)
+                // Miss/correct already lived on the options.
                 paperText(Learning.displayMeaning(q.word.translation), 18, weight: .medium).lineSpacing(7)
                     .multilineTextAlignment(.center)
-                    .padding(.top, 28)
+                    .padding(.top, 12)
                     .accessibilityIdentifier("reveal-meaning")
                 example(q.word)
                 HStack(spacing: 0) {
@@ -257,7 +261,10 @@ struct SessionView: View {
     }
 
     private func detailAction(_ title: String, color: Color, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { paperText(title, 14, weight: .medium) }
+        Button { Haptics.tap(); action() } label: {
+            paperText(title, 14, weight: .medium).padding(.horizontal, 8)
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        }
             .buttonStyle(.plain).foregroundStyle(color).accessibilityIdentifier(id)
     }
 
@@ -265,17 +272,26 @@ struct SessionView: View {
         GeometryReader { geometry in
             let height = geometry.size.height, previous = session.history.last
             let next = session.questions.indices.contains(session.index + 1) ? session.questions[session.index + 1] : nil
+            let p = min(1, abs(dragDy) / max(1, height))
             ZStack {
-                if let previous { cardPage(previous.word, animated: false).offset(y: -height + dragDy).accessibilityHidden(true) }
-                cardPage(q.word, animated: true).offset(y: dragDy)
-                if let next { cardPage(next.word, animated: false).offset(y: height + dragDy).accessibilityHidden(true) }
+                if let previous { adjacentPage(previous.word, progress: p, offset: -height + dragDy) }
+                cardPage(q.word, animated: true)
+                    .scaleEffect(reduceMotion ? 1 : 1 - p * 0.035)
+                    .opacity(reduceMotion ? 1 : 1 - p * 0.14)
+                    .offset(y: dragDy)
+                if let next { adjacentPage(next.word, progress: p, offset: height + dragDy) }
             }.frame(width: geometry.size.width, height: height).clipped().contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 6).onChanged { value in
                     guard !turningPage else { return }
                     let raw = value.translation.height
                     let atEdge = raw > 0 && previous == nil || raw < 0 && next == nil
-                    dragDy = atEdge ? (raw < 0 ? -1 : 1) * (1 - 1 / (abs(raw) * 0.34 / height + 1)) * height : raw
+                    dragDy = atEdge ? (raw < 0 ? -1 : 1) * (1 - 1 / (abs(raw) * 0.34 / max(1, height) + 1)) * height : raw
+                    if !atEdge && !crossedDetent && abs(dragDy) > height * 0.14 {
+                        crossedDetent = true
+                        Haptics.pageDetent()
+                    }
                 }.onEnded { value in
+                    crossedDetent = false
                     guard !turningPage else { return }
                     // Need real travel so a 18pt nudge cannot turn the page, but
                     // keep ordinary flicks (XCTest swipeUp included) decisive.
@@ -297,12 +313,19 @@ struct SessionView: View {
                 .accessibilityAction(named: Text(verbatim: "上一个")) { session.back() }
         }
     }
+    private func adjacentPage(_ word: Word, progress: CGFloat, offset: CGFloat) -> some View {
+        cardPage(word, animated: false)
+            .scaleEffect(reduceMotion ? 1 : 0.965 + progress * 0.035)
+            .opacity(reduceMotion ? 1 : 0.72 + progress * 0.28)
+            .offset(y: offset).allowsHitTesting(false).accessibilityHidden(true)
+    }
+
     private func cardPage(_ word: Word, animated: Bool) -> some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {
                     Color.clear.frame(height: geometry.size.height * 0.14)
-                    wordHeader(word, identifier: animated ? "question-prompt" : "adjacent-word")
+                    wordHeader(word, identifier: animated ? "question-prompt" : "adjacent-word", interactive: animated)
                     if !word.pos.isEmpty { paperText(word.pos, 13).foregroundStyle(Theme.subtle).padding(.top, 10) }
                     VStack(spacing: 0) { ForEach(word.translations.isEmpty ? [word.translation] : word.translations, id: \.self) { paperText(Learning.displayMeaning($0), 18, weight: .medium).lineSpacing(6).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4) } }.padding(.top, 24)
                     example(word, top: 20)
@@ -323,15 +346,69 @@ struct SessionView: View {
     private func choose(_ i: Int, _ q: Question) {
         guard selected == nil else { return }; selected = i
         let correct = i == q.correctIndex
-        UIImpactFeedbackGenerator(style: correct ? .light : .heavy).impactOccurred()
+        Haptics.answer(correct: correct)
         answerTask = Task { @MainActor in
-            if !reduceMotion { try? await Task.sleep(for: .milliseconds(correct ? 120 : 100)) }
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(correct ? 120 : 250)) }
             guard !Task.isCancelled, session.current?.id == q.id else { return }
             session.answer(correct ? (q.retry ? 3 : 4) : 0)
         }
     }
     private func nextCard(_ q: Question) { session.answer(Learning.swipeQuality(milliseconds: Int(Date().timeIntervalSince(session.startedAt) * 1000), review: model.state.reviews[q.word.id]), objective: false) }
-    private func submit(_ q: Question) { guard !session.typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }; typing = false; session.answer(Learning.typedCorrect(session.typed, word: q.word) ? (q.retry ? 3 : 4) : 0) }
+    private func submit(_ q: Question) {
+        guard !session.typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        typing = false
+        let correct = Learning.typedCorrect(session.typed, word: q.word)
+        Haptics.answer(correct: correct)
+        session.answer(correct ? (q.retry ? 3 : 4) : 0)
+    }
+}
+
+// Transform the existing option label in place, preserving its accessible text.
+private struct IncorrectAnswerShake: GeometryEffect {
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let x = -4 * sin(progress * .pi * 6) * (1 - progress)
+        return ProjectionTransform(CGAffineTransform(translationX: x, y: 0))
+    }
+}
+
+private struct PronunciationPill: View {
+    let phonetic: String
+    var interactive = true
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = 0
+
+    var body: some View {
+        if interactive {
+            Button {
+                Haptics.tap()
+                if !reduceMotion { pulse += 1 }
+                action()
+            } label: {
+                label.chromeSurface(in: Capsule(), interactive: true)
+            }.buttonStyle(ReplicaPressStyle()).accessibilityLabel("播放发音")
+        } else {
+            label.background(Theme.surface, in: Capsule())
+        }
+    }
+
+    private var label: some View {
+        HStack(spacing: 8) {
+            if !phonetic.isEmpty { paperText(phonetic, 14.5).foregroundStyle(Theme.muted) }
+            let speaker = symbol("speaker.wave.2", size: 15).foregroundStyle(Theme.primary)
+            if reduceMotion { speaker }
+            else { speaker.symbolEffect(.variableColor.iterative, options: .repeat(1), value: pulse) }
+            if phonetic.isEmpty { paperText("发音", 14.5).foregroundStyle(Theme.muted) }
+        }
+        .padding(.horizontal, phonetic.isEmpty ? 14 : 16)
+        .frame(minHeight: 44).contentShape(Capsule())
+    }
 }
 
 // 掌握程度是页脚的批注，不是卡片里的仪表：

@@ -14,6 +14,7 @@ struct ReadingView: View {
                     PrimaryButton(title: "配置 AI 阅读") { navigation.path.append(.aiSettings) }.padding(.top, 32)
                     Text(verbatim: "API Key 只保存在此设备。生成时，目标词和文章请求会发送给你选择的模型服务商，相关费用由服务商收取。").font(.system(size: 13)).foregroundStyle(Theme.muted).lineSpacing(6).padding(.top, 16)
                 }.padding(.vertical, 24)
+                typesettingPreview
             } else {
                 let candidates = model.readingCandidates()
                 let rotation = navigation.readingPreviewRotation
@@ -63,6 +64,26 @@ struct ReadingView: View {
             }
         }
     }
+
+    private var typesettingPreview: some View {
+        PaperCard(padding: 16, spacing: 12, alignment: .leading) {
+            SoftTag(text: "排版预览")
+            Text(previewParagraph).font(Theme.serif(16, bold: false)).lineSpacing(6)
+            paperText("clarity · 清晰明澈   ephemeral · 转瞬即逝", 11).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private var previewParagraph: AttributedString {
+        var passage = AttributedString("A quiet morning brings clarity. The light on the page is ephemeral.")
+        for word in ["clarity", "ephemeral"] {
+            if let range = passage.range(of: word) {
+                passage[range].foregroundColor = Theme.primary
+                passage[range].underlineStyle = .single
+            }
+        }
+        return passage
+    }
+
 }
 
 private func articleTitle(_ article: Article) -> String {
@@ -205,7 +226,7 @@ struct ArticleReader: View {
             FloatingBar {
                 HStack(spacing: 0) {
                     readerAction("speaker.wave.2", "朗读", Theme.primary) { Task { try? await model.audio.speak(article.articleText, accent: "us", system: true) } }
-                    readerAction("doc.text", "生词表", Theme.sage) { wordList = true }
+                    readerAction("doc.text", "生词表", Theme.muted) { wordList = true }
                     readerAction(translation ? "eye.slash" : "eye", "翻译", translation ? Theme.primary : Theme.muted) { translation.toggle() }
                 }
             }
@@ -224,7 +245,7 @@ struct ArticleReader: View {
                     ForEach(Array(article.wordPool.enumerated()), id: \.offset) { _, entry in
                         HStack {
                             VStack(alignment: .leading, spacing: 4) { paperText(entry["word"] ?? "", 19); paperText(entry["translation"] ?? "", 14).foregroundStyle(Theme.muted).lineLimit(2) }.frame(maxWidth: .infinity, alignment: .leading)
-                            Button { model.speak(resolve(entry)) } label: { symbol("speaker.wave.2").foregroundStyle(Theme.primary).frame(width: 44, height: 44) }.accessibilityLabel("播放发音")
+                            Button { Haptics.tap(); model.speak(resolve(entry)) } label: { symbol("speaker.wave.2").foregroundStyle(Theme.primary).frame(width: 44, height: 44) }.accessibilityLabel("播放发音")
                         }.padding(.vertical, 12)
                     }
                 }
@@ -266,7 +287,7 @@ struct WordDefinitionSheet: View {
     let word: Word
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .bottom, spacing: 12) { paperText(word.word, 28).frame(maxWidth: .infinity, alignment: .leading); Button { model.speak(word) } label: { symbol("speaker.wave.2", size: 22).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }.accessibilityLabel("播放发音") }
+            HStack(alignment: .bottom, spacing: 12) { paperText(word.word, 28).frame(maxWidth: .infinity, alignment: .leading); Button { Haptics.tap(); model.speak(word) } label: { symbol("speaker.wave.2", size: 22).foregroundStyle(Theme.muted).frame(width: 44, height: 44) }.accessibilityLabel("播放发音") }
             if !word.phonetic.isEmpty { paperText(word.phonetic, 15).foregroundStyle(Theme.muted).padding(.top, 6) }
             Text(verbatim: word.translation.isEmpty ? "暂无释义" : word.translation).font(.system(size: word.translation.isEmpty ? 14 : 17, weight: word.translation.isEmpty ? .medium : .bold)).foregroundStyle(word.translation.isEmpty ? Theme.muted : Theme.ink).lineSpacing(7).padding(.top, 12)
             Color.clear.frame(height: 12)

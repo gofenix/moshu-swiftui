@@ -43,6 +43,9 @@ struct RootView: View {
     @State private var statisticsMinutes = false
     @State private var statisticsDay = 13
     @State private var keyboardOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    @Namespace private var tabInk
     private let tabBarHeight: CGFloat = 72
 
     var body: some View {
@@ -56,6 +59,7 @@ struct RootView: View {
                         .opacity(learning ? 1 : 0)
                         .allowsHitTesting(learning)
                         .accessibilityHidden(!learning)
+                        .padding(.bottom, keyboardOpen ? 0 : tabBarHeight)
                     switch model.destination {
                     case .reading: ReadingView()
                     case .statistics: StatisticsView(minutes: $statisticsMinutes, selectedDay: $statisticsDay)
@@ -65,29 +69,13 @@ struct RootView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.bottom, keyboardOpen ? 0 : tabBarHeight)
-                HStack(spacing: 0) {
-                    ForEach(Destination.allCases) { item in
-                        let selected = model.destination == item
-                        Button { model.destination = item; model.audio.stop() } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: item.glyph).font(.system(size: 24, weight: .regular))
-                                    .frame(width: 44, height: 30)
-                                Text(verbatim: item.rawValue).font(.system(size: 10, weight: .medium))
-                            }.foregroundStyle(selected ? Theme.primary : Theme.muted)
-                                .frame(maxWidth: .infinity).frame(height: tabBarHeight).contentShape(Rectangle())
-                        }.buttonStyle(ReplicaPressStyle()).accessibilityLabel(item.rawValue).accessibilityIdentifier("tab-" + item.id)
-                            .accessibilityAddTraits(selected ? .isSelected : [])
-                    }
-                }
-                .frame(height: tabBarHeight)
-                .background(Theme.paper.ignoresSafeArea(edges: .bottom))
-                .overlay(alignment: .top) { Rectangle().fill(Theme.divider).frame(height: 0.5) }
-                .ignoresSafeArea(.keyboard, edges: .bottom)
-                .opacity(keyboardOpen ? 0 : 1)
-                .allowsHitTesting(!keyboardOpen)
-                .accessibilityHidden(keyboardOpen)
+                tabBar
+                    .ignoresSafeArea(.keyboard, edges: .bottom)
+                    .opacity(keyboardOpen ? 0 : 1)
+                    .allowsHitTesting(!keyboardOpen)
+                    .accessibilityHidden(keyboardOpen)
             }
+            .glassChromeGroup()
             .paperPage()
             .navigationDestination(for: AppRoute.self) { route in
                 Group {
@@ -96,7 +84,7 @@ struct RootView: View {
                     case .composer: ReadingComposerView()
                     case .article: if let article = navigation.article { ArticleReader(article: article) }
                     }
-                }.paperPage()
+                }.glassChromeGroup().paperPage()
             }
         }.tint(Theme.primary).foregroundStyle(Theme.ink)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
@@ -112,6 +100,46 @@ struct RootView: View {
         .alert("操作未完成", isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
             Button("好") { model.error = nil }
         } message: { Text(verbatim: model.error ?? "") }
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 2) {
+            ForEach(Destination.allCases) { item in
+                let selected = model.destination == item
+                Button {
+                    Haptics.select()
+                    model.destination = item
+                    model.audio.stop()
+                } label: {
+                    VStack(spacing: 4) {
+                        let icon = Image(systemName: selected ? item.glyph + ".fill" : item.glyph)
+                            .font(.system(size: 24, weight: .regular))
+                        Group {
+                            if reduceMotion { icon }
+                            else { icon.symbolEffect(.bounce, value: selected) }
+                        }.frame(width: 44, height: 30)
+                        Text(verbatim: item.rawValue).font(.system(size: 10, weight: .medium))
+                    }.foregroundStyle(selected ? Theme.primary : Theme.muted)
+                        .frame(maxWidth: .infinity).frame(height: tabBarHeight)
+                        .background {
+                            if selected {
+                                Capsule().fill(Theme.ink.opacity(scheme == .dark ? 0.12 : 0.065))
+                                    .matchedGeometryEffect(id: "active-tab", in: tabInk)
+                                    .padding(.vertical, 6).padding(.horizontal, 2)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }.buttonStyle(ReplicaPressStyle())
+                    .accessibilityLabel(item.rawValue).accessibilityIdentifier("tab-" + item.id)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(height: tabBarHeight)
+        .animation(reduceMotion ? nil : Motion.swap, value: model.destination)
+        .chromeSurface(in: Capsule(), interactive: true)
+        .padding(.horizontal, 16)
     }
 
     private func keyboardOccludesBottom(_ notification: Notification) -> Bool {
@@ -131,7 +159,10 @@ struct RootView: View {
 
 private extension View {
     func paperPage() -> some View {
-        background { Theme.paper.allowsHitTesting(false).accessibilityHidden(true).ignoresSafeArea() }
+        background {
+            Theme.paper.overlay { PaperFibers() }
+                .allowsHitTesting(false).accessibilityHidden(true).ignoresSafeArea()
+        }
             .toolbar(.hidden, for: .navigationBar)
     }
 }
